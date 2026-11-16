@@ -159,6 +159,59 @@ function renderNext() {
   el.onclick = () => { viewMonth = new Date(dd.getFullYear(), dd.getMonth(), 1); selected = new Date(dd); renderDashboard(); };
 }
 
+/* ---------- Massenbearbeitung: mehrere Tage wählen, leeren oder voll belegen ---------- */
+let bulkMode = false, bulkSel = new Set();
+
+function updateBulkBar() {
+  const bar = $('#bulkBar');
+  if (!bar) return;
+  bar.hidden = !bulkMode;
+  $('#bulkCount').textContent = `${bulkSel.size} Tag${bulkSel.size === 1 ? '' : 'e'} ausgewählt`;
+  $('#bulkFill').disabled = !bulkSel.size;
+  $('#bulkClear').disabled = !bulkSel.size;
+  $('#bulkModeBtn')?.setAttribute('aria-pressed', bulkMode);
+}
+
+function setBulkMode(on) {
+  bulkMode = !!on; bulkSel.clear();
+  renderCal(); renderDetail(); icons(); updateBulkBar();
+}
+
+function bulkClearDays(keys) {
+  keys.forEach(k => delete plan[k]);
+  save(); renderAll();
+  toast(`${keys.length} Tag(e) geleert`);
+}
+
+function bulkFillDays(keys) {
+  if (!keys.length) return;
+  const from = keys.reduce((a, b) => a < b ? a : b), to = keys.reduce((a, b) => a > b ? a : b);
+  const y = parse(from).getFullYear(), mo = parse(from).getMonth();
+  const daysChosen = [...keys].sort();
+  // Vorher-Zustand für Rückgängig sichern
+  const prev = JSON.parse(JSON.stringify(plan));
+  // 1. Auswahl leeren, damit der Solver die Tage frei neu belegt
+  daysChosen.forEach(k => delete plan[k]);
+  // 2. Zeitraum(n) mit Solver belegen – replaceExisting nur innerhalb der Auswahl
+  const months = new Set(daysChosen.map(k => k.slice(0, 7)));
+  let stats = null;
+  months.forEach(ymKey => {
+    const [yy, mm] = ymKey.split('-').map(Number);
+    const inMonth = daysChosen.filter(k => k.slice(0, 7) === ymKey);
+    const lo = inMonth[0], hi = inMonth[inMonth.length - 1];
+    stats = solve(yy, mm - 1, { from: lo, to: hi, replaceExisting: false });
+  });
+  // Tage, die der Solver (wegen Regeln/Sperrtagen) nicht belegen konnte, bleiben offen
+  const filled = daysChosen.filter(k => plan[k]);
+  save(); renderAll();
+  openModal(`<h3 id="mTitle">Tage voll belegt</h3>
+    <p class="lead">${filled.length} von ${daysChosen.length} ausgewählten Tagen wurden nach den Regeln vollständig belegt.</p>
+    ${filled.length < daysChosen.length ? `<div class="alert info"><i data-lucide="triangle-alert"></i><span>Nicht belegt (z. B. Sperrtage, kein gültiges Team oder FREI-Tag): ${daysChosen.filter(k => !plan[k]).map(k => fmtS(parse(k))).join(', ')}</span></div>` : ''}
+    <p class="muted-s" style="margin:10px 0">Solver: ${stats ? `${stats.nodes} Knoten · Kosten ${stats.cost}` : '–'} · bestehende Tage außerhalb der Auswahl blieben unangetastet.</p>
+    <div class="modal-actions"><button class="btn ghost" id="bulkUndo"><i data-lucide="undo-2"></i>Rückgängig</button><button class="btn primary" data-close>Fertig</button></div>`);
+  $('#bulkUndo').onclick = () => { plan = prev; prevPlan = null; save(); renderAll(); closeModal(); toast('Massenbelegung zurückgenommen'); };
+}
+
 function renderCal() {
   const y = viewMonth.getFullYear(), mo = viewMonth.getMonth();
   $('#calTitle').textContent = `${MONTHS[mo]} ${y}`;
@@ -187,7 +240,23 @@ function renderCal() {
       <span class="top"><span class="num">${d}${bl.length ? '<i class="bdot"></i>' : ''}</span>${tag}</span><span class="who">${esc(who)}</span></button>`;
   }
   $('#days').innerHTML = html;
-  $$('#days .day[data-d]').forEach(b => b.onclick = () => { selected = new Date(y, mo, +b.dataset.d); renderCal(); renderDetail(); icons(); });
+  $$('#days .day[data-d]').forEach(b => b.onclick = () => {
+    if (bulkMode) {
+      const k = `${y}-${pad(mo + 1)}-${pad(+b.dataset.d)}`;
+      if (bulkSel.has(k)) bulkSel.delete(k); else bulkSel.add(k);
+      b.classList.toggle('bulk-selected', bulkSel.has(k));
+      b.setAttribute('aria-pressed', bulkSel.has(k));
+      updateBulkBar();
+      return;
+    }
+    selected = new Date(y, mo, +b.dataset.d); renderCal(); renderDetail(); icons();
+  });
+  if (bulkMode) {
+    $$('#days .day[data-d]').forEach(b => {
+      const k = `${y}-${pad(mo + 1)}-${pad(+b.dataset.d)}`;
+      if (bulkSel.has(k)) { b.classList.add('bulk-selected'); b.setAttribute('aria-pressed', 'true'); }
+    });
+  }
   const hasPlan = monthDays(y, mo).some(d => plan[iso(d)]), btn = $('#generate');
   if (!btn.disabled) btn.innerHTML = `<i data-lucide="${hasPlan ? 'refresh-cw' : 'sparkles'}"></i><span>${hasPlan ? 'Plan neu generieren' : `Plan für ${MONTHS[mo]} generieren`}</span>`;
 }
@@ -318,6 +387,22 @@ function syncGenerateRange() {
     to.value = iso(last);
   }
 }
+
+$('#bulkModeBtn')?.addEventListener('click', () => setBulkMode(!bulkMode));
+$('#bulkCancel')?.addEventListener('click', () => setBulkMode(false));
+$('#bulkSelectAll')?.addEventListener('click', () => {
+  monthDays(viewMonth.getFullYear(), viewMonth.getMonth()).forEach(d => { if (d >= TODAY) bulkSel.add(iso(d)); });
+  renderCal(); updateBulkBar(); icons();
+});
+$('#bulkClear')?.addEventListener('click', () => {
+  if (!bulkSel.size) { toast('Keine Tage ausgewählt', true); return; }
+  const keys = [...bulkSel];
+  confirmBox(`${keys.length} Tag(e) leeren?`, 'Alle eingetragenen Personen werden aus den gewählten Tagen entfernt. Die Tage sind danach offen.', 'Tage leeren', () => { bulkClearDays(keys); setBulkMode(false); });
+});
+$('#bulkFill')?.addEventListener('click', () => {
+  if (!bulkSel.size) { toast('Keine Tage ausgewählt', true); return; }
+  bulkFillDays([...bulkSel]); setBulkMode(false);
+});
 
 $('#prevM').onclick = () => { viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1); renderDashboard(); };
 $('#nextM').onclick = () => { viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1); renderDashboard(); };

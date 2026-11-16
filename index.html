@@ -62,12 +62,20 @@
             <h2 id="calTitle"></h2>
             <div class="cal-nav">
               <button class="btn small ghost" id="todayBtn">Heute</button>
+              <button class="btn small ghost" id="bulkModeBtn" aria-pressed="false"><i data-lucide="square-check-big"></i>Auswählen</button>
               <button class="icon-btn" id="prevM" aria-label="Vorheriger Monat"><i data-lucide="chevron-left"></i></button>
               <button class="icon-btn" id="nextM" aria-label="Nächster Monat"><i data-lucide="chevron-right"></i></button>
             </div>
           </div>
           <div class="weekdays" aria-hidden="true"><div>Mo</div><div>Di</div><div>Mi</div><div>Do</div><div>Fr</div></div>
           <div class="days" id="days"></div>
+          <div class="bulk-bar" id="bulkBar" hidden>
+            <span class="muted-s" id="bulkCount">0 Tage ausgewählt</span>
+            <button class="btn small ghost" id="bulkClear"><i data-lucide="eraser"></i>Tage leeren</button>
+            <button class="btn small ghost" id="bulkSelectAll"><i data-lucide="check-check"></i>Alle wählen</button>
+            <button class="btn small danger" id="bulkCancel"><i data-lucide="x"></i>Auswahl aufheben</button>
+            <button class="btn small primary" id="bulkFill"><i data-lucide="sparkles"></i>Voll belegen</button>
+          </div>
           <div class="legend">
             <span><i class="dot" style="background:var(--green)"></i>Besetzt</span>
             <span><i class="dot" style="background:var(--orange)"></i>Warnung (SPR/REG/x/y)</span>
