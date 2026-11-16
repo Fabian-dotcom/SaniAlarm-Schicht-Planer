@@ -34,12 +34,12 @@ const log = m => console.log(`[${Math.round((Date.now() - t0) / 1000)}s]`, m);
     $('#addShift').requestSubmit();
   });
   await page.waitForTimeout(400);
-  const totals = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v1')).members.map(m => m.total));
+  const totals = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v2')).members.map(m => m.total));
   log('totals (Team+1):', totals.join(','));
   if (totals.join() !== '1,1,1') { console.error('FAIL totals'); await browser.close(); process.exit(1); }
   await page.evaluate(() => { shiftDeviation = false; shiftExtras = []; $('#addShift').requestSubmit(); });
   await page.waitForTimeout(400);
-  const t2 = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v1')).members.map(m => m.total));
+  const t2 = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v2')).members.map(m => m.total));
   log('totals (Team only):', t2.join(','));
   if (t2.join() !== '2,2,1') { console.error('FAIL totals2'); await browser.close(); process.exit(1); }
   log('✅ Team-Nachtrag verifiziert');

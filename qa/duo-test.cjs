@@ -16,7 +16,7 @@ const pw = require('playwright-core');
     linkPartner(m(2), m(3)); // Trainee-Duo = Lieblingspartner
     save();
     solve(TODAY.getFullYear(), TODAY.getMonth(), {});
-    const db = JSON.parse(localStorage.getItem('saniteam.v1'));
+    const db = JSON.parse(localStorage.getItem('saniteam.v2'));
     let together = 0, solo = 0, withTrainee = 0;
     Object.values(db.plan).forEach(e => {
       const has2 = (e.team || []).includes(2), has3 = (e.team || []).includes(3);
@@ -28,7 +28,7 @@ const pw = require('playwright-core');
   });
   await page.evaluate(() => { });
   const r = await page.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem('saniteam.v1'));
+    const db = JSON.parse(localStorage.getItem('saniteam.v2'));
     let together = 0, solo = 0, withTrainee = 0;
     Object.values(db.plan).forEach(e => {
       const has2 = (e.team || []).includes(2), has3 = (e.team || []).includes(3);

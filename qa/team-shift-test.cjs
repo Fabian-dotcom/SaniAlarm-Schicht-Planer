@@ -79,12 +79,12 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:3456';
   if (!extraVisible) { console.error('❌ Abweichungs-Picker erscheint nicht'); process.exit(1); }
   await page.click('#shiftExtraPicker [data-shiftx]'); // eine Zusatzperson wählen
   await page.waitForTimeout(200);
-  const extrasBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v1')).members.map(m => m.total));
+  const extrasBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v2')).members.map(m => m.total));
 
   // Schicht nachtragen
   await page.click('#addShift button[type="submit"]');
   await page.waitForTimeout(500);
-  const extrasAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v1')).members.map(m => m.total));
+  const extrasAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v2')).members.map(m => m.total));
 
   // Team (2 Personen) + 1 Zusatz = 3x +1, andere unverändert
   const gained = extrasAfter.map((v, i) => v - extrasBefore[i]);
@@ -96,7 +96,7 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:3456';
   await page.uncheck('#shiftDeviation');
   await page.click('#addShift button[type="submit"]');
   await page.waitForTimeout(500);
-  const extrasFinal = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v1')).members.map(m => m.total));
+  const extrasFinal = await page.evaluate(() => JSON.parse(localStorage.getItem('saniteam.v2')).members.map(m => m.total));
   const gained2 = extrasFinal.map((v, i) => v - extrasAfter[i]);
   if (gained2.reduce((a, b) => a + b, 0) !== 2) { console.error('❌ Team-only-Nachtrag falsch:', gained2); process.exit(1); }
   console.log('✅ Team-only-Nachtrag korrekt (2 Personen)');

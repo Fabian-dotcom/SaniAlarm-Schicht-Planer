@@ -29,20 +29,20 @@ const fail = m => { console.error('❌', m); process.exit(1); };
   await page.evaluate(() => { solve(TODAY.getFullYear(), TODAY.getMonth(), {}); save(); });
 
   // --- 1. Plan-Schutz: manuell markierte Schicht überlebt Neu-Generierung ---
-  const planKeys = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('saniteam.v1')).plan).filter(k => JSON.parse(localStorage.getItem('saniteam.v1')).plan[k].team.length >= 2));
+  const planKeys = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('saniteam.v2')).plan).filter(k => JSON.parse(localStorage.getItem('saniteam.v2')).plan[k].team.length >= 2));
   const futureKey = planKeys.find(k => k >= new Date().toISOString().slice(0, 10));
   if (futureKey) {
     const protectedTeam = await page.evaluate(k => {
-      const db = JSON.parse(localStorage.getItem('saniteam.v1'));
+      const db = JSON.parse(localStorage.getItem('saniteam.v2'));
       db.plan[k].team = [42]; db.plan[k].note = 'MANUELL'; db.plan[k].mark = true;
-      localStorage.setItem('saniteam.v1', JSON.stringify(db));
+      localStorage.setItem('saniteam.v2', JSON.stringify(db));
       return true;
     }, futureKey);
     // Neu laden + generieren
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.evaluate(() => { boot(); solve(TODAY.getFullYear(), TODAY.getMonth(), {}); save(); });
     const kept = await page.evaluate(k => {
-      const db = JSON.parse(localStorage.getItem('saniteam.v1'));
+      const db = JSON.parse(localStorage.getItem('saniteam.v2'));
       return db.plan[k] && db.plan[k].note === 'MANUELL';
     }, futureKey);
     console.log(kept ? '✅ Plan-Schutz: manuelle Schicht überlebte Neu-Generierung' : '❌ Plan-Schutz fehlgeschlagen');
@@ -92,7 +92,7 @@ const fail = m => { console.error('❌', m); process.exit(1); };
     const k = iso(TODAY);
     agAttendance[k] = [0, 2];
     save();
-    return JSON.parse(localStorage.getItem('saniteam.v1')).agAttendance?.[k];
+    return JSON.parse(localStorage.getItem('saniteam.v2')).agAttendance?.[k];
   });
   console.log(agSaved && agSaved.join() === '0,2' ? '✅ AG-Anwesenheit gespeichert' : '❌ AG-Speicherung');
 
