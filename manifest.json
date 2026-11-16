@@ -1,0 +1,13 @@
+{
+  "name": "SaniAlarm Schichtplaner",
+  "short_name": "SaniAlarm",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#151515",
+  "theme_color": "#151515",
+  "icons": [{
+    "src": "https://cdn-icons-png.flaticon.com/512/1032/1032989.png",
+    "sizes": "512x512",
+    "type": "image/png"
+  }]
+}

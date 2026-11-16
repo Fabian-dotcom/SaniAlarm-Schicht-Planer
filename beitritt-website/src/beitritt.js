@@ -1,4 +1,9 @@
+import { packPerson, unpackPerson } from "./compact.js";
+
 export const RESPONSE_PREFIX = "sani-alarm-beitritt-v2:";
+// Kompaktformat: kürzeres Präfix + gepackte Felder → deutlich kleinerer QR-Code.
+// Beide Formate bleiben parallel entschlüsselbar (Rückwärtskompatibilität).
+export const COMPACT_PREFIX = "sani-b2:";
 
 const MAX_PAYLOAD_LENGTH = 2048;
 
@@ -78,11 +83,13 @@ export function normalizePerson(formData) {
 export async function encodeResponse(person, secret) {
   const key = await deriveKey(secret);
   const nonce = crypto.getRandomValues(new Uint8Array(12));
-  const plainText = new TextEncoder().encode(JSON.stringify(person));
+  // Kompaktformat: gepackte Felder statt ausführlichem JSON → kleinerer QR-Code
+  const packed = packPerson(person);
+  const plainText = new TextEncoder().encode(JSON.stringify(packed));
   const cipherText = new Uint8Array(
     await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, key, plainText),
   );
-  const encoded = `${RESPONSE_PREFIX}${base64UrlFromBytes(nonce)}.${base64UrlFromBytes(cipherText)}`;
+  const encoded = `${COMPACT_PREFIX}${base64UrlFromBytes(nonce)}.${base64UrlFromBytes(cipherText)}`;
 
   if (encoded.length > MAX_PAYLOAD_LENGTH) {
     throw new Error("Die Angaben sind zu umfangreich für einen QR-Code.");
@@ -93,12 +100,14 @@ export async function encodeResponse(person, secret) {
 
 export async function decodeResponse(encoded, secret) {
   if (typeof encoded !== "string" ||
-    !encoded.startsWith(RESPONSE_PREFIX) ||
-    encoded.length > MAX_PAYLOAD_LENGTH) {
+    (!(encoded.startsWith(RESPONSE_PREFIX) || encoded.startsWith(COMPACT_PREFIX)) ||
+    encoded.length > MAX_PAYLOAD_LENGTH)) {
     throw new Error("Ungültiger SaniAlarm-Antwortcode.");
   }
 
-  const parts = encoded.slice(RESPONSE_PREFIX.length).split(".");
+  const isCompact = encoded.startsWith(COMPACT_PREFIX);
+  const prefix = isCompact ? COMPACT_PREFIX : RESPONSE_PREFIX;
+  const parts = encoded.slice(prefix.length).split(".");
   if (parts.length !== 2) {
     throw new Error("Ungültiger SaniAlarm-Antwortcode.");
   }
@@ -115,12 +124,15 @@ export async function decodeResponse(encoded, secret) {
       key,
       cipherText,
     );
-    const person = JSON.parse(new TextDecoder().decode(plainText));
-    if (person?.typ !== "person" ||
-      typeof person.vorname !== "string" || !person.vorname.trim() ||
+    const raw = JSON.parse(new TextDecoder().decode(plainText));
+    const person = isCompact ? unpackPerson(raw) : raw;
+    if (typeof person?.vorname !== "string" || !person.vorname.trim() ||
       typeof person.nachname !== "string") {
       throw new Error("Der QR-Code enthält kein gültiges Beitrittsformular.");
     }
+    person.typ = "person";
+    person.version = 2;
+    if (!person.ausbildungsStatus) person.ausbildungsStatus = "helfer";
     return person;
   } catch (cause) {
     if (cause instanceof Error && cause.message.startsWith("Der QR-Code")) {

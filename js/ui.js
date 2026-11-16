@@ -202,18 +202,40 @@ function rankDayCandidates(d, info) {
   const assigned = new Set(info?.team || []), blocked = blockedMap(d);
   const teamId = info?.teamId ?? null;
   const hasAusb = [...assigned].some(id => m(id)?.ausb);
-  const ranked = members.filter(x => x.available && !blocked.has(x.id) && !assigned.has(x.id)).map(x => {
+  const counts = planCounts(d.getFullYear(), d.getMonth());
+  // Wochen-Regel: Wer in derselben Kalenderwoche schon Dienst hat, ist für diesen Tag raus
+  const wk = weekKey(d);
+  const weekLoad = new Map();
+  Object.entries(plan).forEach(([k, e]) => {
+    if (!e || !Array.isArray(e.team) || !e.team.length) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    if (weekKey(parse(k)) !== wk) return;
+    e.team.forEach(id => weekLoad.set(id, (weekLoad.get(id) || 0) + 1));
+  });
+  // Fair-Share: Wer diesen Monat bereits so viele Dienste wie der Schnitt hergibt, wird nicht mehr vorgeschlagen
+  const loads = [...counts.values()];
+  const totalDuties = loads.reduce((a, b) => a + b, 0);
+  const eligible = Math.max(1, members.filter(x => x.available).length);
+  const fairShare = Math.max(1, Math.ceil(totalDuties / eligible));
+  const build = x => {
     const prefMatch = x.quali === 'ausbildung' && x.ausbilderTeamsSpecified && teamId != null && x.ausbilderTeams.includes(teamId);
     const incompatible = x.quali === 'ausbildung' && x.ausbilderTeamsSpecified && teamId != null && !x.ausbilderTeams.includes(teamId);
     const wouldHaveAusb = hasAusb || x.ausb;
-    const teamLoad = planCounts(d.getFullYear(), d.getMonth()).get(x.id) || 0;
-    const score = (wouldHaveAusb ? 1000 : -1000) + (prefMatch ? 250 : 0) - (incompatible ? 500 : 0) - x.total * 12 - teamLoad * 30 + (x.springer ? 5 : 0);
+    const teamLoad = counts.get(x.id) || 0;
+    const weekHit = weekLoad.get(x.id) || 0;
+    const score = (wouldHaveAusb ? 1000 : -1000) + (prefMatch ? 250 : 0) - (incompatible ? 500 : 0) - x.total * 12 - teamLoad * 30 - weekHit * 400 + (x.springer ? 5 : 0);
     const reasons = [x.ausb ? 'AUSB' : x.quali === 'ausbildung' ? (prefMatch ? 'Azubi · Wunschteam' : 'Azubi') : 'Helfer', `${x.total} Dienste`];
     if (incompatible) reasons.push('Wunschteam passt nicht');
     if (!wouldHaveAusb) reasons.push('AUSB im Team fehlt');
+    if (weekHit) reasons.push('diese Woche schon dran');
+    if (teamLoad >= fairShare) reasons.push('Monats-Kontingent erreicht');
     return { x, score, reasons };
-  }).sort((a, b) => b.score - a.score || fullName(a.x).localeCompare(fullName(b.x), 'de'));
-  return ranked;
+  };
+  const pool = members.filter(x => x.available && !blocked.has(x.id) && !assigned.has(x.id));
+  const strict = pool.filter(x => !weekLoad.get(x.id) && (counts.get(x.id) || 0) < fairShare);
+  // Fallback: Wenn die harten Filter niemanden übrig lassen, wieder alle anzeigen (mit Begründung)
+  return (strict.length ? strict : pool).map(build)
+    .sort((a, b) => b.score - a.score || fullName(a.x).localeCompare(fullName(b.x), 'de'));
 }
 
 function renderDetail() {
@@ -236,9 +258,10 @@ function renderDetail() {
   } else {
     const icon = { ok: 'circle-check', warn: 'circle-alert', bad: 'octagon-alert' }[info.status];
     const color = { ok: '#1E8E3E', warn: '#B08000', bad: 'var(--red)' }[info.status];
+    const editable = !!(info && plan[iso(d)]);
     html += `
       <div class="note"><i data-lucide="${icon}" style="color:${color}"></i><span>${esc(info.note)}</span></div>
-      <div class="team">${info.team.length ? info.team.map(id => m(id) ? `<span class="chip-person ${info.hit.includes(id) ? 'hit' : ''}">${av(m(id))}${esc(short(m(id)))}${info.extra?.includes(id) ? ' <span class="badge spr">SPR</span>' : ''}${m(id).ausb ? ' <span class="badge">AUSB</span>' : ''}</span>` : '').join('') : '<span class="muted-s">Noch niemand eingeteilt</span>'}</div>`;
+      <div class="team">${info.team.length ? info.team.map(id => m(id) ? `<span class="chip-person ${info.hit.includes(id) ? 'hit' : ''}">${av(m(id))}${esc(short(m(id)))}${info.extra?.includes(id) ? ' <span class="badge spr">SPR</span>' : ''}${m(id).ausb ? ' <span class="badge">AUSB</span>' : ''}${editable ? `<button class="icon-btn del chip-rm" data-rm-person="${id}" title="${esc(fullName(m(id)))} aus diesem Dienst entfernen" aria-label="${esc(fullName(m(id)))} aus diesem Dienst entfernen"><i data-lucide="x"></i></button>` : ''}</span>` : '').join('') : '<span class="muted-s">Noch niemand eingeteilt</span>'}</div>`;
   }
   if (curMode.key !== 'free') {
     const candidates = rankDayCandidates(d, info);
@@ -246,7 +269,7 @@ function renderDetail() {
     const maxShift = Math.max(settings.maxShift || settings.perShift, settings.perShift);
     html += `<details class="day-candidates"><summary><i data-lucide="user-search"></i> Geeignete Personen anzeigen <small>${candidates.length}</small></summary>
       <p class="muted-s">${assignedCount ? 'Zusätzliche oder austauschbare Personen, sortiert nach Eignung: AUSB-Absicherung, Teampräferenz und bisherige Dienste.' : 'Für diesen Tag verfügbare Personen, sortiert nach Eignung und bisheriger Dienstzahl.'}</p>
-      <div class="list">${candidates.map(({ x, reasons }, i) => `<div class="prow"><span class="rank">${i + 1}</span>${av(x)}<div class="t"><span>${esc(fullName(x))}</span><small>${esc(reasons.join(' · '))}</small></div></div>`).join('') || '<p class="muted">Keine geeigneten Personen verfügbar.</p>'}</div>
+      <div class="list">${candidates.map(({ x, reasons }, i) => `<div class="prow"><span class="rank">${i + 1}</span>${av(x)}<div class="t"><span>${esc(fullName(x))}</span><small>${esc(reasons.join(' · '))}</small></div><button class="icon-btn" data-add-person="${x.id}" title="${esc(fullName(x))} für diesen Tag einplanen" aria-label="${esc(fullName(x))} für diesen Tag einplanen"><i data-lucide="user-plus"></i></button></div>`).join('') || '<p class="muted">Keine geeigneten Personen verfügbar.</p>'}</div>
       ${assignedCount ? `<small class="muted-s">${assignedCount >= maxShift ? 'Die Schicht ist bereits voll; die Liste zeigt mögliche Ersatz- bzw. Austauschpersonen.' : `Noch ${maxShift - assignedCount} Platz/Plätze bis zur maximalen Schichtgröße.`}</small>` : ''}
     </details>`;
   }
@@ -302,10 +325,12 @@ $('#todayBtn').onclick = () => { viewMonth = new Date(TODAY.getFullYear(), TODAY
 $('#generateFrom').onchange = () => { const to = $('#generateTo'); if (to.value && $('#generateFrom').value > to.value) to.value = $('#generateFrom').value; };
 $('#generateTo').onchange = () => { const from = $('#generateFrom'); if (from.value && $('#generateTo').value < from.value) from.value = $('#generateTo').value; };
 $('#generateMode').onchange = () => {
-  const replacing = $('#generateMode').value === 'replace';
-  $('#generateModeHint').textContent = replacing
-    ? 'Vorhandene automatische Einträge im Zeitraum werden neu optimiert. Manuell fixierte Tage bleiben erhalten.'
-    : 'Nur noch unbelegte Schultage im Zeitraum werden geplant.';
+  const v = $('#generateMode').value;
+  $('#generateModeHint').textContent = v === 'replaceAll'
+    ? 'Alle Tage im Zeitraum werden neu geplant – auch manuell fixierte und händisch nachgetragene.'
+    : v === 'replace'
+      ? 'Vorhandene automatische Einträge im Zeitraum werden neu optimiert. Manuell fixierte Tage bleiben erhalten.'
+      : 'Nur noch unbelegte Schultage im Zeitraum werden geplant.';
 };
 $('#blockBtn').onclick = () => openBlockModal({ date: isSchool(selected) ? iso(selected) : undefined });
 $('#exportBtn').onclick = openExport;
@@ -318,12 +343,13 @@ $('#generate').onclick = () => {
   syncGenerateRange();
   const from = $('#generateFrom').value, to = $('#generateTo').value;
   const mode = $('#generateMode').value;
-  const replaceExisting = mode === 'replace';
+  const replaceExisting = mode === 'replace' || mode === 'replaceAll';
+  const replaceLocked = mode === 'replaceAll';
   if (!from || !to || from > to) { toast('Bitte einen gültigen Zeitraum von/bis wählen', true); return; }
   const rangeDays = [];
   for (let d = parse(from); iso(d) <= to; d = addDays(d, 1)) if (isSchool(d) && d >= TODAY && d.getMonth() === mo && d.getFullYear() === y) rangeDays.push(d);
   const existingInRange = rangeDays.filter(d => plan[iso(d)]);
-  if (replaceExisting && existingInRange.some(d => plan[iso(d)]?.mark)) {
+  if (replaceExisting && !replaceLocked && existingInRange.some(d => plan[iso(d)]?.mark)) {
     const fixedDates = existingInRange.filter(d => plan[iso(d)]?.mark).map(fmtS).join(', ');
     toast(`Manuell fixierte Tage bleiben erhalten: ${fixedDates}`, true);
   }
@@ -332,7 +358,7 @@ $('#generate').onclick = () => {
   btn.disabled = true; btn.innerHTML = `<i data-lucide="loader-circle" class="spin"></i><span>Prüfe Regeln &amp; Sperrtage …</span>`; icons();
   setTimeout(() => {
     prevPlan = JSON.parse(JSON.stringify(plan));
-    const r = solve(y, mo, { from, to, replaceExisting });
+    const r = solve(y, mo, { from, to, replaceExisting, replaceLocked });
     openMemo = { key: `${y}-${mo}`, n: openBefore };
     const changes = rangeDays.map(d => ({ d, k: iso(d), b: before[iso(d)], a: evaluate(d) }))
       .filter(x => x.a && (!x.b || x.b.status === 'bad' || x.b.team.join() !== x.a.team.join()));
@@ -1530,8 +1556,8 @@ function openQrInviteModal() {
   const ausbTeamIds = ausbTeams.map(t => t.id);
   // Der QR-Link transportiert ausschließlich die kompakten Team-IDs. Teamnamen
   // werden bewusst nicht in den QR-Payload geschrieben, damit er klein und scannbar bleibt.
-  const teamsParam = ausbTeamIds.length ? `&teams=${ausbTeamIds.join(',')}` : '';
-  const webJoinUrl = `https://sani-alarm-planer.netlify.app/?beitritt=1#key=${secretKey}${teamsParam}`;
+  const teamsParam = ausbTeamIds.length ? `&t=${ausbTeamIds.join('.')}` : '';
+  const webJoinUrl = `https://sani-alarm-planer.netlify.app/?b=1#${secretKey}${teamsParam}`;
 
   openModal(`<h3 id="mTitle"><i data-lucide="qr-code" style="vertical-align:-3px"></i> Neuer Sani: Beitritt &amp; Einladung</h3>
     <p class="lead">Schüler können den echten QR-Code scannen, den Link öffnen oder ihren Anmeldecode direkt an dich übermitteln.</p>
@@ -1588,10 +1614,10 @@ function openQrInviteModal() {
       if (!decoded) {
         decoded = decodeBeitritt(raw, secretKey);
       }
-      const first = decoded?.vorname || decoded?.first;
+      const first = decoded?.vorname || decoded?.first || decoded?.v;
       if (!first) throw new Error('Kein Vorname enthalten');
       // Klasse zusammensetzen: Bei Stufe 11-13/Q1-Q4 ohne Buchstabe nur die Stufe übernehmen
-      const stufeRaw = String(decoded.stufe || '').trim();
+      const stufeRaw = String(decoded.stufe || decoded.s || '').trim();
       const klasseRaw = String(decoded.klasse || '').trim();
       const isOberstufe = /^(q[1-4]|1[123])$/i.test(stufeRaw);
       const cls = isOberstufe ? stufeRaw.toLowerCase()
@@ -1623,8 +1649,9 @@ function openQrInviteModal() {
 }
 
 async function decryptBeitrittV2(encoded, secret) {
-  if (!encoded || !encoded.startsWith('sani-alarm-beitritt-v2:')) return null;
-  const parts = encoded.slice('sani-alarm-beitritt-v2:'.length).split('.');
+  const pfx = ['sani-alarm-beitritt-v2:', 'sani-b2:'].find(p => encoded?.startsWith(p));
+  if (!pfx) return null;
+  const parts = encoded.slice(pfx.length).split('.');
   if (parts.length !== 2) return null;
   // Schlüssel wird unabhängig vom Format (Hex/Base64/Text) per SHA-256 auf 32 Byte normiert
   const material = new TextEncoder().encode(String(secret ?? '').trim());
@@ -1635,7 +1662,19 @@ async function decryptBeitrittV2(encoded, secret) {
   const cipherText = base64UrlToBytes(parts[1]);
   if (nonce.length !== 12 || cipherText.length < 16) return null;
   const plainText = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, cipherText);
-  return JSON.parse(new TextDecoder().decode(plainText));
+  const raw = JSON.parse(new TextDecoder().decode(plainText));
+  // Kompaktformat (sani-b2:) nutzt gekürzte Feldnamen – hier zurückübersetzen
+  if (pfx === 'sani-b2:' && raw && typeof raw === 'object' && !raw.typ) {
+    const F = { v: 'vorname', n: 'nachname', s: 'stufe', k: 'klasse', c: 'kontakt' };
+    const ST = { h: 'helfer', a: 'ausbildung', x: 'ausb' };
+    const out = { typ: 'person', version: 2 };
+    for (const [short, long] of Object.entries(F)) if (raw[short] != null) out[long] = raw[short];
+    out.ausbildungsStatus = ST[raw.a] || raw.a || 'helfer';
+    out.ausbilderTeams = Array.isArray(raw.t) ? raw.t.map(Number).filter(Number.isFinite) : [];
+    out.ausbilderTeamsSpecified = raw.f !== 0;
+    return out;
+  }
+  return raw;
 }
 
 function decodeBeitritt(raw) {
@@ -1689,11 +1728,36 @@ function drawQrCode(container, text) {
 
 /* ---------- Globale Delegation ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-del-day],[data-del-block],[data-new-block],[data-new-block-person],[data-open],[data-toggle],[data-del-member],[data-dissolve],[data-sort],#addMember,#memQrInvite,#panicBtn');
+  const t = e.target.closest('[data-del-day],[data-del-block],[data-new-block],[data-new-block-person],[data-open],[data-toggle],[data-del-member],[data-dissolve],[data-sort],[data-rm-person],[data-add-person],#addMember,#memQrInvite,#panicBtn');
   if (!t) return;
   if (t.id === 'addMember') { openMember(null); return; }
   if (t.id === 'memQrInvite') { openQrInviteModal(); return; }
   if (t.id === 'panicBtn') { openPanicModal(); return; }
+  if (t.dataset.rmPerson) {
+    const pid = +t.dataset.rmPerson, dayKey = iso(selected), entry = plan[dayKey];
+    const x = m(pid); if (!entry || !x) return;
+    confirmBox(`${x.first} aus dem Dienst entfernen?`, `${fullName(x)} wird aus dem Team für ${dayKey} entfernt. Wurde die Person als Springer hinzuge­zogen, verschwindet auch der SPR-Vermerk.`, 'Person entfernen', () => {
+      entry.team = (entry.team || []).filter(id => id !== pid);
+      if (Array.isArray(entry.extra)) entry.extra = entry.extra.filter(id => id !== pid);
+      if (Array.isArray(entry.hit)) entry.hit = entry.hit.filter(id => id !== pid);
+      if (!entry.team.length) delete plan[dayKey];
+      save(); renderAll(); modalRefresh?.(); toast(`${x.first} aus dem Dienst am ${dayKey} entfernt`);
+    });
+    return;
+  }
+  if (t.dataset.addPerson) {
+    const pid = +t.dataset.addPerson, dayKey = iso(selected), x = m(pid);
+    if (!x) return;
+    const entry = plan[dayKey] || (plan[dayKey] = { team: [], extra: [], status: 'ok', tag: 'MAN', note: 'Manuell ergänzt', mark: true });
+    if (!Array.isArray(entry.team)) entry.team = [];
+    if (entry.team.includes(pid)) { toast(`${x.first} ist an dem Tag schon eingeteilt`, true); return; }
+    entry.team.push(pid);
+    if (!Array.isArray(entry.extra)) entry.extra = [];
+    if (!entry.extra.includes(pid)) entry.extra.push(pid);
+    if (x.total != null) x.total++;
+    save(); renderAll(); toast(`${x.first} für ${dayKey} eingetragen`);
+    return;
+  }
   if (t.dataset.delDay) {
     const dayKey = t.dataset.delDay;
     if (!plan[dayKey]) return;

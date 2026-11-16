@@ -325,10 +325,14 @@ function boot() {
 
 /* ---------- Solver-Wrapper ---------- */
 function solve(y, mo, opts = {}) {
-  // Händisch fixierte Tage bleiben immer gesperrt. Bei expliziter Neuoptimierung
-  // dürfen sonstige vorhandene Einträge nur im gewählten Zeitraum ersetzt werden.
+  // Händisch fixierte Tage bleiben immer gesperrt – außer bei „Alles neu planen":
+  // Dann dürfen auch markierte Einträge innerhalb des Zeitraums überschrieben werden.
   const lockedEntries = {};
-  Object.entries(plan).forEach(([k, e]) => { if (e?.mark) lockedEntries[k] = e; });
+  Object.entries(plan).forEach(([k, e]) => {
+    if (!e?.mark) return;
+    if (opts.replaceLocked && opts.from && opts.to && k >= opts.from && k <= opts.to) return; // im Zeitraum freigeben
+    lockedEntries[k] = e;
+  });
   const r = SS.solveMonth({ year: y, month: mo, members, blocks, plan, settings, today: TODAY, dayModes,
     locked: lockedEntries, ...opts });
   const from = opts.from || `${y}-${String(mo + 1).padStart(2, '0')}-01`;

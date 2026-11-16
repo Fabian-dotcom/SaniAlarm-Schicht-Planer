@@ -8,13 +8,17 @@ const result = document.querySelector("#result");
 const canvas = document.querySelector("#qr");
 const error = document.querySelector("#error");
 
-const invitation = new URLSearchParams(window.location.search).get("beitritt")
-  ?? (window.location.hash.includes("key=") ? "1" : null);
-const invitationKey = new URLSearchParams(window.location.hash.slice(1)).get("key");
-
-// Ausbilder-Teams aus dem QR-Link: #key=...&teams=1,2,3 (oder ?teams=…)
+// Einladung erkennen – kompatibel mit beiden Link-Formaten:
+//   Alt: ?beitritt=1#key=<key>&teams=1,2,3
+//   Neu (kompakt, kleiner QR): ?b=1#<key>&t=1.2.3
+const searchParams = new URLSearchParams(window.location.search);
 const hashParams = new URLSearchParams(window.location.hash.slice(1));
-const teamsRaw = new URLSearchParams(window.location.search).get("teams") ?? hashParams.get("teams");
+const keyFromHash = hashParams.get("key") ?? window.location.hash.slice(1).split("&")[0];
+const invitationKey = keyFromHash || null;
+const invitation = searchParams.get("beitritt") ?? searchParams.get("b") ?? (keyFromHash ? "1" : null);
+
+const teamsRaw = searchParams.get("teams") ?? hashParams.get("teams")
+  ?? (hashParams.get("t") ?? "").split(".").join(",");
 const invitedTeams = (teamsRaw ?? "")
   .split(",").map((t) => Number(t.trim())).filter((n) => Number.isInteger(n) && n >= 0);
 let invitedTeamLabels = new Map();
@@ -32,6 +36,8 @@ if (invitationKey) {
   const cleanUrl = new URL(window.location.href);
   cleanUrl.hash = "";
   cleanUrl.searchParams.delete("teamNames");
+  cleanUrl.searchParams.delete("teams");
+  cleanUrl.searchParams.delete("b");
   window.history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search);
 }
 
