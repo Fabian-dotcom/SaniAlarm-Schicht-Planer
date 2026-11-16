@@ -55,6 +55,7 @@
     trainee: 'Eine oder mehrere Personen in Ausbildung wurden zur Soll-Besetzung ergänzt. Der Dienst ist als Warnung markiert, weil Azubis zusätzlich zu einem erfahrenen Team eingesetzt werden.',
     springerAdded: 'Die Soll-Besetzung wurde durch Springer ergänzt; die regulären Teammitglieder allein haben nicht alle Plätze gefüllt.',
     pref: 'Eine verfügbare Azubi-Gruppe hatte andere Ausbilder-Teams als Präferenz. Diese Teams konnten an diesem Tag nicht passend besetzt werden, daher wurde die Präferenz übergangen.',
+    wishPartner: 'Ein oder mehrere Auszubildende haben Wunschpartner für Schichten angegeben. Diese konnten in dieser Schicht nicht (vollständig) dabei sein – die lockere Wunschpartner-Regel wurde übergangen.',
     teamOnly: 'Nicht alle Mitglieder des festen Teams sind anwesend oder verfügbar. Das verfügbare Teammitglied wird durch geeignete Personen ergänzt.',
     soleMember: 'Das feste Team besteht nur aus einer Person. Sie wurde durch geeignete Personen ergänzt, damit ein sicher besetzter Dienst entsteht.',
     missing: 'Das Team konnte nicht auf die eingestellte Soll-Größe ergänzt werden. Es fehlen verfügbare, nicht gesperrte und für diesen Dienst zulässige Personen.',
@@ -306,17 +307,33 @@
           const maxTrainees = Math.max(0, settings.traineesPerShift ?? 2);
           const traineeCount = () => team.filter(id => isTrainee(byId.get(id) || {})).length;
           const eligibleForTeam = auxPool.filter(a => !team.includes(a.s.id));
+          // Ausbilder-Teams-Präferenz ist jetzt WEICH: abweichende Teams sind erlaubt,
+          // erzeugen aber Strafkosten statt die Trainee-Option komplett auszuschließen.
           if (eligibleForTeam.some(a => a.kind === 'trainee' && a.s.ausbilderTeamsSpecified && !a.s.ausbilderTeams.includes(t.id))) { prefSkipped = true; reasonCodes.add('pref'); }
+          // Wunschpartner (Lieblingspersonen) sind eine lockere Regel: Bonus, wenn
+          // ein Wunschpartner bereits im Dienst steht oder mitkommt.
+          const wishPartnerBonus = id => {
+            const wishes = (byId.get(id)?.wishPartners || []).filter(w => byId.get(w));
+            if (!wishes.length) return 0;
+            if (wishes.some(w => team.includes(w))) return 6;   // Wunschpartner schon dabei
+            return 0;
+          };
+          const wishMateBonus = (id, takenIds) => {
+            const wishes = (byId.get(id)?.wishPartners || []).filter(w => byId.get(w));
+            return wishes.some(w => takenIds.includes(w)) ? -7 : 0; // Wunschpartner kommt mit
+          };
           const ranked = eligibleForTeam
-            .filter(a => a.kind !== 'trainee' || !a.s.ausbilderTeamsSpecified || a.s.ausbilderTeams.includes(t.id))
             .filter(a => a.kind !== 'trainee' || traineeCount() < maxTrainees)
-            .map(a => ({ ...a, used: usedWeek(a.s.id) }))
+            .map(a => ({ ...a, used: usedWeek(a.s.id), prefOut: a.kind === 'trainee' && a.s.ausbilderTeamsSpecified && !a.s.ausbilderTeams.includes(t.id) }))
             .sort((a, b) => {
               const rank = k => k === 'aux' ? 0 : k === 'spr' ? 1 : 2;
               const due = (x, y) => x.kind === 'trainee' && y.kind === 'trainee'
                 ? (get(U.trainee, x.s.id) - get(U.trainee, y.s.id)) || (x.s.total - y.s.total)
                 : 0;
-              return (a.used - b.used) || (rank(a.kind) - rank(b.kind)) || due(a, b) || (a.s.total - b.s.total);
+              // Präferenz-Abweichung ist nur ein kleiner Sortier-Nachteil (weiche Regel),
+              // nicht mehr ein harter Ausschluss.
+              const prefPen = (x, y) => (x.prefOut - y.prefOut) * 3;
+              return (a.used - b.used) || prefPen(a, b) || (rank(a.kind) - rank(b.kind)) || due(a, b) || (a.s.total - b.s.total);
             });
           // Trainee-Duos nur gemeinsam einplanen, wenn sowohl maxShift als auch
           // traineesPerShift die gesamte Gruppe aufnehmen können.
@@ -327,12 +344,15 @@
                 && x.available && !day.blocked.has(x.id));
             if (duo.length) traineePartners.set(mm.id, duo.map(x => x.id));
           }});
-          // Ganze Azubi-Gruppe (Duo) nur nehmen, wenn sie ins Limit passt und
-          // das Ziel-Team daraus noch Platz bietet – sonst einzelner Trainee.
+          // Ganze Azubi-Gruppe (Duo) nur nehmen, wenn sie ins Limit passt UND sie als
+          // Gruppe explizit als Team verknüpft ist (feste Team-Regel). Ohne feste Gruppe
+          // werden Azubis nach Fairness-Statistik individuell gemischt.
           const duoFits = (p) => {
-            if (p.kind !== 'trainee' || (p.s.ausbilderTeamsSpecified && !p.s.ausbilderTeams.includes(t.id))) return false;
-            const partners = (traineePartners.get(p.s.id) || []).filter(pid => !team.includes(pid) && !day.blocked.has(pid) && byId.get(pid)?.available
-              && (!byId.get(pid).ausbilderTeamsSpecified || byId.get(pid).ausbilderTeams.includes(t.id)));
+            if (p.kind !== 'trainee') return false;
+            // Nur wenn der Trainee tatsächlich ein festes Trainee-Duo-Team hat,
+            // gilt die Gruppen-Zuordnung. wishPartners sind KEIN festes Duo.
+            if (p.s.team == null) return false;
+            const partners = (traineePartners.get(p.s.id) || []).filter(pid => !team.includes(pid) && !day.blocked.has(pid) && byId.get(pid)?.available);
             return partners.length > 0 && traineeCount() + 1 + partners.length <= maxTrainees
               && (1 + partners.length) <= (day.maxShift - team.length - taken);
           };
@@ -343,13 +363,16 @@
             if (p.kind === 'trainee' && traineeCount() >= maxTrainees) continue;
             team.push(p.s.id); extra.push(p.s.id); taken++;
             if (p.kind === 'trainee' && allowTraineeBonus) {
-              cost -= 4;
+              cost -= 4 + wishPartnerBonus(p.s.id);
               if (p.s.ausbilderTeamsSpecified && p.s.ausbilderTeams.includes(t.id)) cost -= 8;
+              if (p.prefOut) cost += 10;   // weiche Pref-Abweichung kostet etwas, bleibt erlaubt
               cost += get(U.trainee, p.s.id) * 8;
             } // Mentoring, Präferenz und Rotation
             else cost += PEN.extra;
             if (p.used) { if (!viol.includes('sprWeek')) viol.push('sprWeek'); cost += PEN.sprWeek; reasonCodes.add('sprWeek'); }
-            // Lieblingspartner (Trainee-Duo) mitnehmen, wenn noch Platz ist
+            // Wunschpartner, die bereits im Dienst stehen, verstärken die Wahl zusätzlich
+            if (p.kind === 'trainee' && allowTraineeBonus) cost += wishMateBonus(p.s.id, team);
+            // Lieblingspartner (fester Trainee-Duo-Teampartner) mitnehmen, wenn noch Platz ist
             if (p.kind === 'trainee' && duoFits(p)) {
               const partners = (traineePartners.get(p.s.id) || [])
                 .filter(pid => !team.includes(pid) && !day.blocked.has(pid))
@@ -361,6 +384,20 @@
                 cost -= 2; // Duo-Bonus: Lieblingspartner zusammen
               }
             }
+          }
+          // Nach dem Füllen: Wunschkoppel-Check für bereits gesetzte Trainees –
+          // hat ein gesetzter Trainee Wunschpartner, die verfügbar aber nicht im
+          // Dienst sind, kostet das leicht (lockere Regel, Steuerung über Kosten).
+          if (allowTraineeBonus) {
+            team.forEach(id => {
+              const mm = byId.get(id);
+              if (!mm || !isTrainee(mm)) return;
+              const wishes = (mm.wishPartners || []).filter(w => byId.get(w) && byId.get(w).available && !day.blocked.has(w));
+              if (wishes.length && !wishes.some(w => team.includes(w))) {
+                cost += 3;
+                if (!reasonCodes.has('wishPartner')) reasonCodes.add('wishPartner');
+              }
+            });
           }
           return taken;
         };
@@ -381,6 +418,7 @@
         if (viol.includes('week') && !warningDetails.includes(RULE_DETAILS.week)) warningDetails.push(RULE_DETAILS.week);
         if (viol.includes('wd') && !warningDetails.includes(RULE_DETAILS.wd)) warningDetails.push(RULE_DETAILS.wd);
         if (viol.includes('fm') && !warningDetails.includes(RULE_DETAILS.fm)) warningDetails.push(RULE_DETAILS.fm);
+        if (reasonCodes.has('wishPartner') && !warningDetails.includes(RULE_DETAILS.wishPartner)) warningDetails.push(RULE_DETAILS.wishPartner);
         if (missing > 0) warningDetails.push(RULE_DETAILS.missing);
         if (extra.some(id => isTrainee(byId.get(id) || {}))) warningDetails.push(RULE_DETAILS.trainee);
         if (extra.some(id => !isTrainee(byId.get(id) || {}))) warningDetails.push(RULE_DETAILS.springerAdded);
