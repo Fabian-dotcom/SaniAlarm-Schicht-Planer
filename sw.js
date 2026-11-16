@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sanialarm-v4';
+const CACHE_NAME = 'sanialarm-v5';
 const ASSETS = [
   './',
   './index.html',

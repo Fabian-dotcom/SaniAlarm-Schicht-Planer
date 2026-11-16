@@ -1490,9 +1490,9 @@ function renderSettings() {
     <div class="algo" style="margin-top:10px"><b>Schulstruktur:</b> Zeiten der Schulstunden anpassen (gilt für Zeitraster & Stundenplan).</div>
     <div class="algo" id="schoolTimesEditor" style="margin-top:6px">
       <div><b>Normaler Schultag</b></div>
-      ${settings.schoolDay.map((h, i) => `<div class="set-row"><span>${h.h}. Stunde</span><span style="display:flex;gap:6px;align-items:center"><input class="inp" type="time" data-sd="schoolDay" data-idx="${i}" data-field="von" value="${h.von}" style="max-width:110px"> – <input class="inp" type="time" data-sd="schoolDay" data-idx="${i}" data-field="bis" value="${h.bis}" style="max-width:110px"></span></div>`).join('')}
+      ${(settings.schoolDay || []).map((h, i) => `<div class="set-row"><span>${h.h}. Stunde</span><span style="display:flex;gap:6px;align-items:center"><input class="inp" type="time" data-sd="schoolDay" data-idx="${i}" data-field="von" value="${h.von}" style="max-width:110px"> – <input class="inp" type="time" data-sd="schoolDay" data-idx="${i}" data-field="bis" value="${h.bis}" style="max-width:110px"></span></div>`).join('')}
       <div style="margin-top:10px"><b>Kurzstunden-Tag</b></div>
-      ${settings.schoolDayShort.map((h, i) => `<div class="set-row"><span>${h.h}. Stunde</span><span style="display:flex;gap:6px;align-items:center"><input class="inp" type="time" data-sd="schoolDayShort" data-idx="${i}" data-field="von" value="${h.von}" style="max-width:110px"> – <input class="inp" type="time" data-sd="schoolDayShort" data-idx="${i}" data-field="bis" value="${h.bis}" style="max-width:110px"></span></div>`).join('')}
+      ${(settings.schoolDayShort || []).map((h, i) => `<div class="set-row"><span>${h.h}. Stunde</span><span style="display:flex;gap:6px;align-items:center"><input class="inp" type="time" data-sd="schoolDayShort" data-idx="${i}" data-field="von" value="${h.von}" style="max-width:110px"> – <input class="inp" type="time" data-sd="schoolDayShort" data-idx="${i}" data-field="bis" value="${h.bis}" style="max-width:110px"></span></div>`).join('')}
       <div class="form-row" style="margin-top:10px">
         <button class="btn ghost small" id="sdReset"><i data-lucide="rotate-ccw"></i>Standardzeiten wiederherstellen</button>
       </div>

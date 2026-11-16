@@ -190,6 +190,8 @@ function restore(data, options = {}) {
     reindex();
     if (data.settings && typeof data.settings === 'object') {
       settings = { ...DEFAULT_SETTINGS, ...data.settings };
+      if (!Array.isArray(settings.schoolDay) || !settings.schoolDay.length) settings.schoolDay = [{ h: 1, von: '07:55', bis: '08:40' }, { h: 2, von: '08:45', bis: '09:30' }, { h: 3, von: '09:50', bis: '10:35' }, { h: 4, von: '10:40', bis: '11:25' }, { h: 5, von: '11:40', bis: '12:25' }, { h: 6, von: '12:30', bis: '13:15' }, { h: 7, von: '13:30', bis: '14:15' }];
+      if (!Array.isArray(settings.schoolDayShort) || !settings.schoolDayShort.length) settings.schoolDayShort = [{ h: 1, von: '07:55', bis: '08:35' }, { h: 2, von: '08:40', bis: '09:20' }, { h: 3, von: '09:25', bis: '10:05' }, { h: 4, von: '10:15', bis: '10:55' }, { h: 5, von: '11:00', bis: '11:40' }, { h: 6, von: '11:45', bis: '12:25' }];
     }
     summary.push(`${members.length} Personen`);
   }
