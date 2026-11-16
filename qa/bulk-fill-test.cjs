@@ -34,6 +34,12 @@ const ok = m => console.log('✅', m);
     return { k1, k2 };
   });
   await page.waitForTimeout(200);
+  // Vorschau-Modal erscheint zuerst – dann Übernehmen
+  const s0 = await page.evaluate(() => ({ modal: document.querySelector('#mTitle')?.textContent || '', hasApply: !!document.querySelector('#bulkApply') }));
+  if (!/Vorschau/.test(s0.modal)) fail(`keine Vorschau: ${s0.modal}`);
+  ok('Vorschau vor dem Füllen angezeigt');
+  await page.evaluate(() => { document.querySelector('#bulkApply')?.click(); });
+  await page.waitForTimeout(300);
   const s1 = await page.evaluate(r => {
     const db = JSON.parse(localStorage.getItem('saniteam.v2'));
     const e1 = db.plan[r.k1], e2 = db.plan[r.k2];
@@ -72,6 +78,8 @@ const ok = m => console.log('✅', m);
   await page.evaluate(k => { bulkMode = true; bulkSel = new Set([k]); bulkFillDays([...bulkSel]); }, k3);
   await page.waitForTimeout(200);
   await page.evaluate(() => { const b = document.querySelector('#bulkRefill'); if (b) b.click(); });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { const b = document.querySelector('#bulkApply'); if (b) b.click(); });
   await page.waitForTimeout(400);
   const refilled = await page.evaluate(k => {
     const db = JSON.parse(localStorage.getItem('saniteam.v2'));

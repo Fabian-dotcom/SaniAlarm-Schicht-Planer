@@ -130,8 +130,9 @@
   }
 
   /**
-   * @param {object} o {year, month(0-11), members, blocks, plan, settings, today, ignoreBlocks?, budget?, timeMs?}
-   * @returns {{plan:Object, stats:Object}} plan enthält nur die neu berechneten Tage
+   * @param {object} o {year, month(0-11), members, blocks, plan, settings, today, ignoreBlocks?, budget?, timeMs?, contextKeys?}
+   *   contextKeys: zusätzliche bestehende Tage (z. B. angrenzende Tage außerhalb des
+   *   Lösungsraums), die als harte Randbedingung in die Wochen-/Wochentags-Statistik einfließen.
    */
   function solveMonth(o) {
     const t0 = Date.now();
@@ -217,6 +218,13 @@
     // Bestehende Einträge außerhalb des Lösungsraums wirken als Randbedingung;
     // explizit zur Neuoptimierung ausgewählte Tage werden dagegen aus der Statistik entfernt.
     Object.entries(plan).forEach(([k, e]) => { if (!solveKeys.has(k)) apply(e, meta(parse(k)), 1); });
+    // Zusätzliche Randbedingungen (z. B. angrenzende Tage der Auswahl): kommen als
+    // virtuelle Einträge hinzu, ohne dass sie im Ergebnisplan landen.
+    if (Array.isArray(o.contextKeys) && o.contextKeys.length) {
+      const ctxEntries = {};
+      o.contextKeys.forEach(k => { if (plan[k] && !ctxEntries[k]) ctxEntries[k] = plan[k]; });
+      Object.entries(ctxEntries).forEach(([k, e]) => { if (!solveKeys.has(k)) apply(e, meta(parse(k)), 1); });
+    }
 
     /* --- Wochenvorziehung: spätere Sperren bevorzugen passende frühe Tage --- */
     const pressBonus = new Map();

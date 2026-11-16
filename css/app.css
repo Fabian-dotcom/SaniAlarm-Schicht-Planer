@@ -127,6 +127,8 @@ h2{font-size:17px;font-weight:600;letter-spacing:-.2px}
 .day.today{border:2px solid var(--blue)}
 .day.selected{background:var(--card)!important;color:#fff;border-color:var(--card)}
 .day.bulk-selected{outline:2px solid var(--purple);outline-offset:-2px;background:rgba(107,79,187,.18)}
+.day.swap-first{outline:3px solid var(--orange);outline-offset:-2px;background:rgba(200,116,31,.2);animation:pulseSwap 1s infinite alternate}
+@keyframes pulseSwap{from{outline-color:var(--orange)}to{outline-color:rgba(200,116,31,.4)}}
 .bulk-bar{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap;border:1px dashed var(--purple);border-radius:10px;padding:10px 12px;background:rgba(107,79,187,.08)}
 .day.empty{visibility:hidden}
 .day .top{display:flex;justify-content:space-between;width:100%;align-items:center}

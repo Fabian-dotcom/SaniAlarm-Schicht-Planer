@@ -173,8 +173,17 @@ function updateBulkBar() {
 }
 
 function setBulkMode(on) {
-  bulkMode = !!on; bulkSel.clear();
+  bulkMode = !!on; bulkSel.clear(); swapFirst = null;
   renderCal(); renderDetail(); icons(); updateBulkBar();
+}
+
+const swapPending = () => swapFirst != null;
+
+function swapModeStart() {
+  if (!bulkMode) setBulkMode(true);
+  if (swapPending()) { swapFirst = null; renderCal(); icons(); toast('Tausch abgebrochen'); return; }
+  toast('Ersten Tag zum Tauschen anklicken');
+  renderCal(); icons();
 }
 
 function bulkClearDays(keys) {
@@ -238,6 +247,169 @@ function bulkFillDays(keys) {
   $('#bulkRefill').onclick = () => { closeModal(); runFill(conflicts); };
 }
 
+/* Berechnet für jede Auswahl die angrenzenden bestehenden Tage derselben Kalenderwochen
+   (inkl. Wochen über Monatsgrenzen), damit der Solver keine Doppel-Dienste erzeugt. */
+function bulkContextKeys(keys) {
+  const sel = new Set(keys);
+  const weeks = new Set(keys.map(k => weekKey(parse(k))));
+  const ctx = new Set();
+  Object.keys(plan).forEach(k => {
+    if (sel.has(k) || !/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    if (!plan[k]?.team?.length) return;
+    if (weeks.has(weekKey(parse(k)))) ctx.add(k);
+  });
+  return [...ctx];
+}
+
+/* Simuliert die Belegung ohne den Plan zu verändern und liefert die Tage + Besetzungen zurück. */
+function bulkPreviewFill(fillKeys, contextKeys) {
+  const backup = JSON.parse(JSON.stringify(plan));
+  fillKeys.forEach(k => delete plan[k]);
+  const months = new Set(fillKeys.map(k => k.slice(0, 7)));
+  months.forEach(ymKey => {
+    const [yy, mm] = ymKey.split('-').map(Number);
+    const inMonth = fillKeys.filter(k => k.slice(0, 7) === ymKey);
+    solve(yy, mm - 1, { from: inMonth[0], to: inMonth[inMonth.length - 1], replaceExisting: false, contextKeys });
+  });
+  const result = {};
+  fillKeys.forEach(k => { if (plan[k]) result[k] = JSON.parse(JSON.stringify(plan[k])); });
+  plan = backup;
+  return result;
+}
+
+function previewEntryHtml(k, e) {
+  const names = (e.team || []).map(id => m(id)?.first || '?').join(' & ') || 'offen';
+  const extra = (e.extra || []).filter(id => !(e.team || []).includes(id)).map(id => m(id)?.first || '?');
+  const warn = e.status === 'bad' || (e.rules && e.rules.length);
+  return `<div class="set-line"><span>${fmtS(parse(k))}<small>${esc(names)}${extra.length ? ` · Springer: ${esc(extra.join(', '))}` : ''}${e.status === 'bad' ? ' · OFFEN' : ''}</small></span><span class="status-pill ${e.status === 'bad' ? 'bad' : e.rules && e.rules.length ? 'warn' : 'ok'}">${esc(e.tag || 'OK')}</span></div>`;
+}
+
+function bulkFillDays(keys) {
+  if (!keys.length) return;
+  const daysChosen = [...keys].sort();
+  const empty = daysChosen.filter(k => !plan[k]);
+  const existing = daysChosen.filter(k => plan[k]);
+  const contextKeys = bulkContextKeys(daysChosen);
+  // Bestehende Tage prüfen: Verstöße gegen harte Regeln (Sperrtage, Abwesenheit, AUSB-Pflicht)
+  const conflicts = existing.filter(k => {
+    const e = evaluate(parse(k));
+    return e && (e.status === 'bad' || (Array.isArray(e.hit) && e.hit.length));
+  });
+  const commitFill = (fillKeys, preview) => {
+    const prev = JSON.parse(JSON.stringify(plan));
+    Object.entries(preview).forEach(([k, e]) => { plan[k] = JSON.parse(JSON.stringify(e)); });
+    fillKeys.forEach(k => { if (!plan[k]) delete plan[k]; });
+    save(); renderAll();
+    openModal(`<h3 id="mTitle">Tage voll belegt</h3>
+      <p class="lead">${Object.keys(preview).length} von ${fillKeys.length} Tagen wurden nach den Regeln belegt. ${conflicts.length && fillKeys.length > empty.length ? `Bestehende Konflikt-Tage wurden neu belegt.` : 'Bestehende Einträge blieben unangetastet.'}</p>
+      ${Object.keys(preview).length < fillKeys.length ? `<div class="alert info"><i data-lucide="triangle-alert"></i><span>Nicht belegt (z. B. Sperrtage, kein gültiges Team oder FREI-Tag): ${fillKeys.filter(k => !preview[k]).map(k => fmtS(parse(k))).join(', ')}</span></div>` : ''}
+      <p class="muted-s" style="margin:10px 0">Angrenzende bestehende Tage (Wochen-Regel) wurden als Randbedingung beachtet.</p>
+      <div class="modal-actions"><button class="btn ghost" id="bulkUndo"><i data-lucide="undo-2"></i>Rückgängig</button><button class="btn primary" data-close>Fertig</button></div>`);
+    $('#bulkUndo').onclick = () => { plan = prev; prevPlan = null; save(); renderAll(); closeModal(); toast('Massenbelegung zurückgenommen'); };
+  };
+  const showPreview = extraKeys => {
+    const fillKeys = [...empty, ...extraKeys].sort();
+    if (!fillKeys.length) {
+      openModal(`<h3 id="mTitle">Nichts zu belegen</h3><p class="lead">Alle ausgewählten Tage sind bereits vollständig eingetragen und regelkonform.</p>
+        <div class="modal-actions"><button class="btn primary" data-close>Fertig</button></div>`);
+      return;
+    }
+    // Vorschau: Simulation ohne Planänderung, inkl. angrenzender Randbedingungen
+    const preview = bulkPreviewFill(fillKeys, contextKeys);
+    const rows = fillKeys.map(k => preview[k]
+      ? previewEntryHtml(k, preview[k])
+      : `<div class="set-line"><span>${fmtS(parse(k))}<small>bleibt offen – Sperrtage/Verfügbarkeit</small></span><span class="status-pill bad">OFFEN</span></div>`).join('');
+    const ctxInfo = contextKeys.length ? `${contextKeys.length} angrenzende(r) bestehende(r) Tag(e) in denselben Wochen wurden als Randbedingung beachtet (keine Doppel-Dienste).` : '';
+    openModal(`<h3 id="mTitle">Vorschau: Tage voll belegen</h3>
+      <p class="lead">${fillKeys.length} Tag(e) werden belegt. Bestehende, regelkonforme Einträge bleiben unangetastet.</p>
+      ${ctxInfo ? `<div class="alert info"><i data-lucide="link"></i><span>${esc(ctxInfo)}</span></div>` : ''}
+      <div class="list" style="margin:10px 0">${rows}</div>
+      <div class="modal-actions"><button class="btn ghost" data-close>Abbrechen</button><button class="btn primary" id="bulkApply"><i data-lucide="check"></i>Übernehmen</button></div>`);
+    $('#bulkApply').onclick = () => { closeModal(); commitFill(fillKeys, preview); };
+  };
+  if (!conflicts.length) { showPreview([]); return; }
+  // Warnung vor Neu-Belegung regelwidriger Tage
+  const list = conflicts.map(k => {
+    const e = evaluate(parse(k));
+    return `<div class="set-line"><span>${fmtS(parse(k))}<small>${esc(e?.note || 'regelwidrig')}</small></span><span class="status-pill bad">Konflikt</span></div>`;
+  }).join('');
+  openModal(`<h3 id="mTitle">Regelwidrige Tage gefunden</h3>
+    <p class="lead">${conflicts.length} von ${existing.length} bereits eingetragenen Tagen verstoßen gegen harte Regeln (Sperrtage, Abwesenheit oder fehlende AUSB-Person). Diese müssen neu belegt werden, sonst bleiben sie konfliktbehaftet.</p>
+    <div class="list" style="margin:10px 0">${list}</div>
+    <p class="muted-s">Alle regelkonformen Tage bleiben unverändert – es wird nur ergänzt.</p>
+    <div class="modal-actions"><button class="btn ghost" data-close>Nur leere Tage füllen</button><button class="btn primary" id="bulkRefill">Konflikte neu belegen</button></div>`);
+  $('#bulkRefill').onclick = () => { closeModal(); showPreview(conflicts); };
+}
+
+/* ---------- Tauschen: zwei Kalendertage gegeneinander tauschen ---------- */
+let swapFirst = null;
+function bulkSwapDay(k) {
+  if (!swapFirst) {
+    swapFirst = k;
+    toast(`${fmtS(parse(k))} zum Tauschen gewählt – jetzt Zietag anklicken`);
+    renderCal(); icons();
+    return;
+  }
+  const a = swapFirst, b = k;
+  swapFirst = null;
+  if (a === b) { renderCal(); icons(); return; }
+  const ea = plan[a], eb = plan[b];
+  if (!ea && !eb) { toast('Beide Tage sind leer – nichts zu tauschen', true); renderCal(); icons(); return; }
+  if (ea && !ea.mark && eb && !eb.mark) {
+    // Beide automatisch generiert: Besetzungen gegeneinander tauschen
+    const prev = JSON.parse(JSON.stringify(plan));
+    plan[a] = JSON.parse(JSON.stringify(eb));
+    plan[b] = JSON.parse(JSON.stringify(ea));
+    // Regelprüfung nach dem Tausch
+    const badA = evaluate(parse(a)), badB = evaluate(parse(b));
+    const weekCheck = wk => {
+      const cnt = new Map();
+      Object.entries(plan).forEach(([k, e]) => {
+        if (!e?.team?.length || weekKey(parse(k)) !== wk) return;
+        e.team.forEach(id => cnt.set(id, (cnt.get(id) || 0) + 1));
+      });
+      return [...cnt.entries()].filter(([, n]) => n > 1);
+    };
+    const dupes = [...new Set([weekKey(parse(a)), weekKey(parse(b))])].flatMap(weekCheck);
+    const conflictsAfter = [badA, badB].filter(e => e.status === 'bad' || (e.hit && e.hit.length));
+    if (!conflictsAfter.length && !dupes.length) {
+      save(); renderAll(); toast(`Tage getauscht: ${fmtS(parse(a))} ↔ ${fmtS(parse(b))}`);
+      icons(); return;
+    }
+    plan = prev;
+    // Warnung mit Details anzeigen
+    const warnRows = [
+      ...conflictsAfter.map(e => `<div class="set-line"><span><small>${esc(e.note || 'Konflikt')}</small></span><span class="status-pill bad">Konflikt</span></div>`),
+      ...dupes.map(([id]) => `<div class="set-line"><span><small>${esc(m(id)?.first || '?')} hätte danach 2 Dienste in derselben Woche</small></span><span class="status-pill warn">Wochen-Regel</span></div>`),
+    ].join('');
+    openModal(`<h3 id="mTitle">Tausch verstößt gegen Regeln</h3>
+      <p class="lead">Der Tausch von ${fmtS(parse(a))} und ${fmtS(parse(b))} würde gegen Regeln verstoßen:</p>
+      <div class="list" style="margin:10px 0">${warnRows}</div>
+      <div class="modal-actions"><button class="btn ghost" data-close>Abbrechen</button><button class="btn primary" id="swapAnyway"><i data-lucide="check"></i>Trotzdem tauschen</button></div>`);
+    $('#swapAnyway').onclick = () => {
+      plan = JSON.parse(JSON.stringify(prev));
+      plan[a] = JSON.parse(JSON.stringify(eb));
+      plan[b] = JSON.parse(JSON.stringify(ea));
+      save(); renderAll(); closeModal();
+      toast(`Tage getauscht (mit Regel-Abweichung): ${fmtS(parse(a))} ↔ ${fmtS(parse(b))}`);
+    };
+    icons(); return;
+  }
+  // Mind. ein Tag ist manuell fixiert: tauschen nur nach Bestätigung
+  openModal(`<h3 id="mTitle">Manuell fixierte Tage tauschen?</h3>
+    <p class="lead">Mindestens einer der beiden Tage ist manuell fixiert. Der Tausch übernimmt die Besetzungen, behält die Fixierung bei und überschreibt die jeweiligen Einträge.</p>
+    <div class="modal-actions"><button class="btn ghost" data-close>Abbrechen</button><button class="btn primary" id="swapFixed"><i data-lucide="arrow-left-right"></i>Trotzdem tauschen</button></div>`);
+  $('#swapFixed').onclick = () => {
+    plan[a] = JSON.parse(JSON.stringify(eb || { team: [], extra: [], status: 'ok', tag: 'MAN', note: 'Manuell ergänzt', mark: true }));
+    plan[b] = JSON.parse(JSON.stringify(ea || { team: [], extra: [], status: 'ok', tag: 'MAN', note: 'Manuell ergänzt', mark: true }));
+    plan[a].mark = !!ea?.mark || !!eb?.mark ? true : plan[a].mark;
+    plan[b].mark = !!ea?.mark || !!eb?.mark ? true : plan[b].mark;
+    save(); renderAll(); closeModal();
+    toast(`Tage getauscht: ${fmtS(parse(a))} ↔ ${fmtS(parse(b))}`);
+  };
+  icons();
+}
+
 function renderCal() {
   const y = viewMonth.getFullYear(), mo = viewMonth.getMonth();
   $('#calTitle').textContent = `${MONTHS[mo]} ${y}`;
@@ -269,6 +441,7 @@ function renderCal() {
   $$('#days .day[data-d]').forEach(b => b.onclick = () => {
     if (bulkMode) {
       const k = `${y}-${pad(mo + 1)}-${pad(+b.dataset.d)}`;
+      if (swapPending()) { bulkSwapDay(k); return; }
       if (bulkSel.has(k)) bulkSel.delete(k); else bulkSel.add(k);
       b.classList.toggle('bulk-selected', bulkSel.has(k));
       b.setAttribute('aria-pressed', bulkSel.has(k));
@@ -281,6 +454,7 @@ function renderCal() {
     $$('#days .day[data-d]').forEach(b => {
       const k = `${y}-${pad(mo + 1)}-${pad(+b.dataset.d)}`;
       if (bulkSel.has(k)) { b.classList.add('bulk-selected'); b.setAttribute('aria-pressed', 'true'); }
+      if (swapFirst === k) b.classList.add('swap-first');
     });
   }
   const hasPlan = monthDays(y, mo).some(d => plan[iso(d)]), btn = $('#generate');
@@ -425,6 +599,7 @@ $('#bulkClear')?.addEventListener('click', () => {
   const keys = [...bulkSel];
   confirmBox(`${keys.length} Tag(e) leeren?`, 'Alle eingetragenen Personen werden aus den gewählten Tagen entfernt. Die Tage sind danach offen.', 'Tage leeren', () => { bulkClearDays(keys); setBulkMode(false); });
 });
+$('#bulkSwap')?.addEventListener('click', swapModeStart);
 $('#bulkFill')?.addEventListener('click', () => {
   if (!bulkSel.size) { toast('Keine Tage ausgewählt', true); return; }
   bulkFillDays([...bulkSel]); setBulkMode(false);
