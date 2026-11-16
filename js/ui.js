@@ -1373,9 +1373,15 @@ function tfRange() {
   if (tf === '90') return { from: iso(addDays(TODAY, -90)), to: iso(TODAY) };
   return { from: '0000-01-01', to: '9999-12-31' };
 }
+/* Toggle: Auszubildende in die Statistik einbeziehen oder ausblenden.
+   Auszubildende sind oft erst seit Kurzem dabei und verzerren den Durchschnitt. */
+let statIncludeTrainees = false;
+const isTraineeMember = x => x.quali === 'ausbildung' || x.ausbildungsStatus === 'ausbildung' || x.inAusbildung === true || x.trainee === true || x.azubi === true || x.isTrainee === true;
+
 function metricsSnapshot() {
   const r = tfRange();
-  const per = SM.memberMetrics({ members, plan, einsaetze, blocks, today: TODAY, perShift: settings.perShift, from: r.from, to: r.to });
+  const memberPool = statIncludeTrainees ? members : members.filter(x => !isTraineeMember(x));
+  const per = SM.memberMetrics({ members: memberPool, plan, einsaetze, blocks, today: TODAY, perShift: settings.perShift, from: r.from, to: r.to });
   const group = SM.groupFairness(per);
   const kpi = SM.dashboardKPIs(per, group);
   const scores = SM.solverScores(per, { weights: { f: settings.wF, r: settings.wR, s: settings.wS, k: settings.wK, t: settings.wT } });
@@ -1408,6 +1414,10 @@ function renderBars() {
     return `<div class="bar-row" data-profile="${p.id}" role="button" tabindex="0" aria-label="Profil ${esc(x.first)} öffnen"><div class="top-line"><span class="n">${av(x)}${esc(fullName(x))}<small>${esc(x.cls || '')}${x.ausb ? ' · AUSB' : ''}${x.quali === 'ausbildung' ? ' · AZUBI' : ''}${x.springer ? ' · SPR' : ''}${valOf(p) === 0 ? ' · NOCH OHNE DIENST' : ''}</small></span><span class="idx"><b>${idx}%</b> · ${valOf(p)}${sub}<small>${devTxt}</small></span></div>
       <div class="track" role="progressbar" aria-label="Belastungsindex ${esc(x.first)}" aria-valuenow="${idx}" aria-valuemin="0" aria-valuemax="200"><div class="fill" style="width:${Math.min(idx / 2, 100)}%;background:${color}"></div><span class="avgmark"></span></div></div>`;
   }).join('') + `<div class="bars-legend"><span>0%</span><span>Ø 100%</span><span>200%</span></div>`
+    + (statIncludeTrainees ? '' : (() => {
+        const excluded = members.filter(isTraineeMember);
+        return excluded.length ? `<p class="muted-s" style="margin-top:8px"><i data-lucide="graduation-cap" style="width:13px;height:13px;vertical-align:-2px"></i> ${excluded.length} Azubi(s) ausgeschlossen (Dienstzahl-Verzerrung): ${esc(excluded.map(x => x.first).join(', '))}</p>` : '';
+      })())
     : '<p class="muted">Noch keine Dienste erfasst.</p>';
   $$('#bars [data-profile]').forEach(el => el.onclick = () => openMemberProfile(+el.dataset.profile));
   // --- Schicht-nachtragen-Dropdowns (bestehende Logik) ---
@@ -1423,6 +1433,13 @@ function renderBars() {
 }
 $$('[data-tf]').forEach(b => b.onclick = () => { tf = b.dataset.tf; $$('[data-tf]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderBars(); });
 $$('[data-mv]').forEach(b => b.onclick = () => { metricView = b.dataset.mv; $$('[data-mv]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderBars(); });
+const traineeToggle = $('#traineeStatToggle');
+if (traineeToggle) traineeToggle.onclick = () => {
+  statIncludeTrainees = !statIncludeTrainees;
+  traineeToggle.setAttribute('aria-pressed', statIncludeTrainees);
+  traineeToggle.innerHTML = `<i data-lucide="graduation-cap"></i> ${statIncludeTrainees ? 'Azubis einbezogen' : 'Azubis ausgeschlossen'}`;
+  icons(); renderBars();
+};
 
 /* ---------- Mitglieder-Profil: GitHub-Heatmap + Verlauf + Zeugnis ---------- */
 function openMemberProfile(id) {
