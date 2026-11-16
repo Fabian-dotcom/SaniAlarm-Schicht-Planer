@@ -130,8 +130,10 @@ function cleanMember(x) {
   const preferences = Array.isArray(preferencesRaw) ? preferencesRaw : [];
   const teamLabelsRaw = x.ausbilderTeamLabels ?? x.teamLabels ?? [];
   const teamPrefsRaw = x.ausbilderTeamPrefs ?? x.ausbilderTeams?.map(id => ({ id, name: '' })) ?? [];
+  const wishRaw = x.wishPartners ?? x.schichtPartner ?? [];
   return { id, first, last, cls: String(cls).toLowerCase(), ausb: qualiLevel === 'ausb', springer: !!springer, available: !!available, total: Number(total) || 0, year: Number(year) || 0, month: Number(month) || 0, team: team == null ? null : Number(team), stufe: grade,
     quali: qualiLevel, ausbildungsDatum: ausbildungsDatum || null, kontakt: String(kontakt || x.contact || ''),
+    wishPartners: Array.isArray(wishRaw) ? wishRaw.map(Number).filter(Number.isFinite) : [],
     ausbilderTeams: preferences.map(Number).filter(Number.isFinite),
     ausbilderTeamLabels: Array.isArray(teamLabelsRaw) ? teamLabelsRaw : [],
     ausbilderTeamPrefs: Array.isArray(teamPrefsRaw) ? teamPrefsRaw : [],
@@ -142,7 +144,7 @@ function snapshot(kind = 'all') {
   const ts = new Date().toISOString();
   if (kind === 'team') {
     return { app: 'SaniAlarm', format: 'saniteam', type: 'team', version: 2, exportedAt: ts,
-      members: members.map(({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali, ausbildungsStatus, ausbildungsDatum, kontakt, ausbilderTeams, ausbilderTeamLabels, ausbilderTeamPrefs, ausbilderTeamsSpecified }) => ({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsStatus: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsDatum: ausbildungsDatum || null, kontakt: kontakt || '', ausbilderTeams: ausbilderTeams || [], ausbilderTeamLabels: ausbilderTeamLabels || [], ausbilderTeamPrefs: ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!ausbilderTeamsSpecified })),
+      members: members.map(({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali, ausbildungsStatus, ausbildungsDatum, kontakt, ausbilderTeams, ausbilderTeamLabels, ausbilderTeamPrefs, ausbilderTeamsSpecified, wishPartners }) => ({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsStatus: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsDatum: ausbildungsDatum || null, kontakt: kontakt || '', ausbilderTeams: ausbilderTeams || [], ausbilderTeamLabels: ausbilderTeamLabels || [], ausbilderTeamPrefs: ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!ausbilderTeamsSpecified, wishPartners: wishPartners || [] })),
       settings };
   }
   if (kind === 'plan') {
@@ -156,7 +158,7 @@ function snapshot(kind = 'all') {
   }
   // Standard-Komplett-Backup (.saniteam)
   return { app: 'SaniAlarm', format: 'saniteam', type: 'all', version: 2, exportedAt: ts,
-    members: members.map(({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali, ausbildungsStatus, ausbildungsDatum, kontakt, ausbilderTeams, ausbilderTeamLabels, ausbilderTeamPrefs, ausbilderTeamsSpecified }) => ({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsStatus: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsDatum: ausbildungsDatum || null, kontakt: kontakt || '', ausbilderTeams: ausbilderTeams || [], ausbilderTeamLabels: ausbilderTeamLabels || [], ausbilderTeamPrefs: ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!ausbilderTeamsSpecified })),
+    members: members.map(({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali, ausbildungsStatus, ausbildungsDatum, kontakt, ausbilderTeams, ausbilderTeamLabels, ausbilderTeamPrefs, ausbilderTeamsSpecified, wishPartners }) => ({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsStatus: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsDatum: ausbildungsDatum || null, kontakt: kontakt || '', ausbilderTeams: ausbilderTeams || [], ausbilderTeamLabels: ausbilderTeamLabels || [], ausbilderTeamPrefs: ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!ausbilderTeamsSpecified, wishPartners: wishPartners || [] })),
     blocks, plan, history: einsaetze, settings, dayModes, inventory, agAttendance };
 }
 
@@ -457,7 +459,8 @@ function upsertMember(data, id) {
     ausbilderTeams: Array.isArray(data.ausbilderTeams) ? data.ausbilderTeams.map(Number).filter(Number.isFinite) : (previous?.ausbilderTeams || []),
     ausbilderTeamLabels: Array.isArray(data.ausbilderTeamLabels) ? data.ausbilderTeamLabels : (previous?.ausbilderTeamLabels || []),
     ausbilderTeamPrefs: Array.isArray(data.ausbilderTeamPrefs) ? data.ausbilderTeamPrefs : (previous?.ausbilderTeamPrefs || []),
-    ausbilderTeamsSpecified: data.ausbilderTeamsSpecified ?? previous?.ausbilderTeamsSpecified ?? false };
+    ausbilderTeamsSpecified: data.ausbilderTeamsSpecified ?? previous?.ausbilderTeamsSpecified ?? false,
+    wishPartners: Array.isArray(data.wishPartners) ? data.wishPartners.map(Number).filter(Number.isFinite) : (previous?.wishPartners || []) };
   clean.stufe = parseInt(clean.cls) || 0; // "10-2" → 10; "q1" → 0 (Oberstufe)
   // Oberstufen-Stufe (Q1-Q4) als 11-14 abbilden, damit Stufen-Sperren und Sortierung greifen
   const q = clean.cls.match(/^q([1-4])$/);

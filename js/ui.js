@@ -556,6 +556,7 @@ function openMember(id) {
           ausbildungsStatus: x.ausbildungsStatus || x.quali || (x.inAusbildung === true ? 'ausbildung' : (x.ausb ? 'ausb' : 'helfer')),
           ausbilderTeams: x.ausbilderTeams || [], ausbilderTeamLabels: x.ausbilderTeamLabels || [],
           ausbilderTeamPrefs: x.ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!x.ausbilderTeamsSpecified,
+          wishPartners: Array.isArray(x.wishPartners) ? [...x.wishPartners] : [],
           ausbildungsDatum: x.ausbildungsDatum || null, kontakt: x.kontakt || '' };
       })();
   if (mdraft == null) { toast('Person nicht gefunden', true); return; }
@@ -604,6 +605,14 @@ function openMember(id) {
         ${mates.length ? mates.map(p => `<div class="prow">${av(p)}<div class="t"><span>${esc(fullName(p))} ${p.ausb ? '<span class="badge">AUSB</span>' : ''}</span><small>Klasse ${esc(p.cls)}${p.available ? '' : ' · abwesend'}</small></div>
           <button class="icon-btn del" data-unpartner="${p.id}" aria-label="${esc(p.first)} als Partner entfernen"><i data-lucide="user-minus"></i></button></div>`).join('') : '<p class="muted">Noch kein Team – wird nur als Springer/Einzelperson geplant.</p>'}
         ${mates.length && !teamHasAusb(teamIds) ? `<div class="alert"><i data-lucide="octagon-alert"></i><span>Team ohne ausgebildete Person – der Algorithmus plant es nicht ein.</span></div>` : ''}
+        ${(mdraft.quali || x?.quali) === 'ausbildung' ? `<div class="sub-h" style="margin-top:18px">Wunschpartner für Schichten <small>lockere Präferenz</small></div>
+          <p class="muted-s" style="margin:4px 0 6px">Mit welchen Personen möchtest du gerne gemeinsam in einer Schicht stehen? Das ist eine <b>lockere Regel</b> – anders als feste Teams kann der Planer davon abweichen, wenn es nötig ist.</p>
+          <div class="picker" id="wishPicker" style="max-height:220px;overflow:auto">
+            ${members.filter(p => p.id !== x?.id).sort((a, b) => fullName(a).localeCompare(fullName(b), 'de')).map(p => {
+              const on = (mdraft.wishPartners || []).includes(p.id);
+              return `<button data-wish="${p.id}" aria-pressed="on">${av(p)}${esc(fullName(p))}<span class="cls">${esc(p.cls)}${p.ausb ? ' · AUSB' : ''}${p.quali === 'ausbildung' ? ' · AZUBI' : ''}</span><span class="check ${on ? 'yes' : ''}" style="width:24px;height:24px;margin-left:6px">${on ? '<i data-lucide="check"></i>' : ''}</span></button>`;
+            }).join('') || '<p class="muted">Noch keine anderen Mitglieder angelegt.</p>'}
+          </div>` : ''}
         ${mates.length < 2 ? `<button class="btn ghost wide" id="addPartner" style="margin-top:8px" aria-expanded="${partnerOpen}"><i data-lucide="user-plus"></i>Partner hinzufügen</button>
           ${partnerOpen ? `<div class="search" style="margin:8px 0 0;max-width:none"><i data-lucide="search"></i><label class="sr-only" for="pq">Partner suchen</label><input id="pq" type="search" placeholder="Name oder Klasse" value="${esc(partnerQuery)}" autocomplete="off"></div><div class="picker" id="pPicker">${pickerHTML(x)}</div>` : ''}` : ''}
         <div class="sub-h" style="margin-top:18px">Sperrtage &amp; Verhinderungen <small>${myBlocks.length} anstehend</small></div>
@@ -626,6 +635,16 @@ function openMember(id) {
     const mk = $('#mKontakt'); if (mk) mk.oninput = e => { mdraft.kontakt = e.target.value; };
     $('#mKlasse').onchange = e => { mdraft.stufeKlasse.klasse = e.target.value; };
     $$('[data-mset]').forEach(b => b.onclick = () => { const k = b.dataset.mset; mdraft[k] = !mdraft[k]; b.setAttribute('aria-checked', mdraft[k]); });
+    $$('#wishPicker [data-wish]').forEach(b => b.onclick = () => {
+      const wid = +b.dataset.wish;
+      const list = mdraft.wishPartners || (mdraft.wishPartners = []);
+      const idx = list.indexOf(wid);
+      if (idx >= 0) list.splice(idx, 1); else list.push(wid);
+      const on = list.includes(wid);
+      b.setAttribute('aria-pressed', on);
+      b.querySelector('.check')?.classList.toggle('yes', on);
+      b.querySelector('.check i')?.replaceWith(document.createTextNode(on ? '✓' : ''));
+    });
     $$('[data-partner]').forEach(b => b.onclick = () => { const p = m(+b.dataset.partner); if (linkPartner(x, p)) { partnerOpen = false; partnerQuery = ''; save(); renderAll(); draw(); toast(`${x.first} & ${p.first} sind jetzt ein Team`); } });
     $$('[data-unpartner]').forEach(b => b.onclick = () => { const p = m(+b.dataset.unpartner); unlinkPartner(p); save(); renderAll(); draw(); toast(`${p.first} aus dem Team entfernt`); });
     const add = $('#addPartner'); if (add) add.onclick = () => { partnerOpen = !partnerOpen; draw(); $('#pq')?.focus(); };
@@ -642,7 +661,7 @@ function openMember(id) {
       // Klasse im Format "Stufe-Klasse" (z. B. 10-2) bzw. nur Stufe bei Q1-Q4
       const cls = isQ ? stufe.toLowerCase() : `${stufe}-${klasse}`.toLowerCase();
       const qualiVal = $('#mQuali')?.value || mdraft.quali || (mdraft.ausb ? 'ausb' : 'helfer');
-      const cleanData = { ...mdraft, first, last: last || '-', cls, quali: qualiVal, ausbildungsStatus: qualiVal, inAusbildung: qualiVal === 'ausbildung', ausb: qualiVal === 'ausb', ausbilderTeams: mdraft.ausbilderTeams || [], ausbilderTeamLabels: mdraft.ausbilderTeamLabels || [], ausbilderTeamPrefs: mdraft.ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!mdraft.ausbilderTeamsSpecified, ausbildungsDatum: qualiVal === 'ausb' ? ($('#mAusbDatum')?.value || mdraft.ausbildungsDatum || null) : null, kontakt: ($('#mKontakt')?.value ?? mdraft.kontakt ?? '') };
+      const cleanData = { ...mdraft, first, last: last || '-', cls, quali: qualiVal, ausbildungsStatus: qualiVal, inAusbildung: qualiVal === 'ausbildung', ausb: qualiVal === 'ausb', ausbilderTeams: mdraft.ausbilderTeams || [], ausbilderTeamLabels: mdraft.ausbilderTeamLabels || [], ausbilderTeamPrefs: mdraft.ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!mdraft.ausbilderTeamsSpecified, ausbildungsDatum: qualiVal === 'ausb' ? ($('#mAusbDatum')?.value || mdraft.ausbildungsDatum || null) : null, kontakt: ($('#mKontakt')?.value ?? mdraft.kontakt ?? ''), wishPartners: Array.isArray(mdraft.wishPartners) ? [...mdraft.wishPartners] : [] };
       const saved = upsertMember(cleanData, id);
       renderAll();
       if (id == null) { toast(`${saved.first} angelegt`); openMember(saved.id); } else { closeModal(); toast('Änderungen gespeichert'); }
