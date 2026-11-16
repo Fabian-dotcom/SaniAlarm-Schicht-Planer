@@ -183,33 +183,59 @@ function bulkClearDays(keys) {
   toast(`${keys.length} Tag(e) geleert`);
 }
 
+/* Massenbelegung: Bestehende Einträge bleiben unangetastet, es werden nur
+   noch offene Tage gefüllt. Nur wenn ein bestehender Eintrag gegen harte
+   Regeln verstößt (Sperrtag, Abwesenheit, kein AUSB), wird gewarnt und
+   erst nach Bestätigung neu belegt. */
 function bulkFillDays(keys) {
   if (!keys.length) return;
-  const from = keys.reduce((a, b) => a < b ? a : b), to = keys.reduce((a, b) => a > b ? a : b);
-  const y = parse(from).getFullYear(), mo = parse(from).getMonth();
   const daysChosen = [...keys].sort();
-  // Vorher-Zustand für Rückgängig sichern
-  const prev = JSON.parse(JSON.stringify(plan));
-  // 1. Auswahl leeren, damit der Solver die Tage frei neu belegt
-  daysChosen.forEach(k => delete plan[k]);
-  // 2. Zeitraum(n) mit Solver belegen – replaceExisting nur innerhalb der Auswahl
-  const months = new Set(daysChosen.map(k => k.slice(0, 7)));
-  let stats = null;
-  months.forEach(ymKey => {
-    const [yy, mm] = ymKey.split('-').map(Number);
-    const inMonth = daysChosen.filter(k => k.slice(0, 7) === ymKey);
-    const lo = inMonth[0], hi = inMonth[inMonth.length - 1];
-    stats = solve(yy, mm - 1, { from: lo, to: hi, replaceExisting: false });
+  const empty = daysChosen.filter(k => !plan[k]);
+  const existing = daysChosen.filter(k => plan[k]);
+  // Bestehende Tage prüfen: Verstöße gegen harte Regeln (Sperrtage, Abwesenheit, AUSB-Pflicht)
+  const conflicts = existing.filter(k => {
+    const e = evaluate(parse(k));
+    return e && (e.status === 'bad' || (Array.isArray(e.hit) && e.hit.length));
   });
-  // Tage, die der Solver (wegen Regeln/Sperrtagen) nicht belegen konnte, bleiben offen
-  const filled = daysChosen.filter(k => plan[k]);
-  save(); renderAll();
-  openModal(`<h3 id="mTitle">Tage voll belegt</h3>
-    <p class="lead">${filled.length} von ${daysChosen.length} ausgewählten Tagen wurden nach den Regeln vollständig belegt.</p>
-    ${filled.length < daysChosen.length ? `<div class="alert info"><i data-lucide="triangle-alert"></i><span>Nicht belegt (z. B. Sperrtage, kein gültiges Team oder FREI-Tag): ${daysChosen.filter(k => !plan[k]).map(k => fmtS(parse(k))).join(', ')}</span></div>` : ''}
-    <p class="muted-s" style="margin:10px 0">Solver: ${stats ? `${stats.nodes} Knoten · Kosten ${stats.cost}` : '–'} · bestehende Tage außerhalb der Auswahl blieben unangetastet.</p>
-    <div class="modal-actions"><button class="btn ghost" id="bulkUndo"><i data-lucide="undo-2"></i>Rückgängig</button><button class="btn primary" data-close>Fertig</button></div>`);
-  $('#bulkUndo').onclick = () => { plan = prev; prevPlan = null; save(); renderAll(); closeModal(); toast('Massenbelegung zurückgenommen'); };
+  const runFill = extraKeys => {
+    const prev = JSON.parse(JSON.stringify(plan));
+    const fillKeys = [...empty, ...extraKeys].sort();
+    if (!fillKeys.length) {
+      openModal(`<h3 id="mTitle">Nichts zu belegen</h3><p class="lead">Alle ausgewählten Tage sind bereits vollständig eingetragen und regelkonform.</p>
+        <div class="modal-actions"><button class="btn primary" data-close>Fertig</button></div>`);
+      return;
+    }
+    // Auswahl leeren, damit der Solver diese Tage neu/erst belegt
+    fillKeys.forEach(k => delete plan[k]);
+    const months = new Set(fillKeys.map(k => k.slice(0, 7)));
+    let stats = null;
+    months.forEach(ymKey => {
+      const [yy, mm] = ymKey.split('-').map(Number);
+      const inMonth = fillKeys.filter(k => k.slice(0, 7) === ymKey);
+      const lo = inMonth[0], hi = inMonth[inMonth.length - 1];
+      stats = solve(yy, mm - 1, { from: lo, to: hi, replaceExisting: false });
+    });
+    const filled = fillKeys.filter(k => plan[k]);
+    save(); renderAll();
+    openModal(`<h3 id="mTitle">Tage voll belegt</h3>
+      <p class="lead">${filled.length} von ${fillKeys.length} Tagen wurden nach den Regeln belegt. ${extraKeys.length ? `${empty.length} leere Tag(e) + ${extraKeys.length} regelwidrig neu belegt.` : `${empty.length} leere Tag(e) gefüllt – bestehende Einträge blieben unangetastet.`}</p>
+      ${filled.length < fillKeys.length ? `<div class="alert info"><i data-lucide="triangle-alert"></i><span>Nicht belegt (z. B. Sperrtage, kein gültiges Team oder FREI-Tag): ${fillKeys.filter(k => !plan[k]).map(k => fmtS(parse(k))).join(', ')}</span></div>` : ''}
+      <p class="muted-s" style="margin:10px 0">Solver: ${stats ? `${stats.nodes} Knoten · Kosten ${stats.cost}` : '–'} · bestehende, regelkonforme Tage außerhalb der Konflikt-Auswahl blieben unangetastet.</p>
+      <div class="modal-actions"><button class="btn ghost" id="bulkUndo"><i data-lucide="undo-2"></i>Rückgängig</button><button class="btn primary" data-close>Fertig</button></div>`);
+    $('#bulkUndo').onclick = () => { plan = prev; prevPlan = null; save(); renderAll(); closeModal(); toast('Massenbelegung zurückgenommen'); };
+  };
+  if (!conflicts.length) { runFill([]); return; }
+  // Warnung vor Neu-Belegung regelwidriger Tage
+  const list = conflicts.map(k => {
+    const e = evaluate(parse(k));
+    return `<div class="set-line"><span>${fmtS(parse(k))}<small>${esc(e?.note || 'regelwidrig')}</small></span><span class="status-pill bad">Konflikt</span></div>`;
+  }).join('');
+  openModal(`<h3 id="mTitle">Regelwidrige Tage gefunden</h3>
+    <p class="lead">${conflicts.length} von ${existing.length} bereits eingetragenen Tagen verstoßen gegen harte Regeln (Sperrtage, Abwesenheit oder fehlende AUSB-Person). Diese müssen neu belegt werden, sonst bleiben sie konfliktbehaftet.</p>
+    <div class="list" style="margin:10px 0">${list}</div>
+    <p class="muted-s">Alle regelkonformen Tage bleiben unverändert – es wird nur ergänzt.</p>
+    <div class="modal-actions"><button class="btn ghost" data-close>Nur leere Tage füllen</button><button class="btn primary" id="bulkRefill">Konflikte neu belegen</button></div>`);
+  $('#bulkRefill').onclick = () => { closeModal(); runFill(conflicts); };
 }
 
 function renderCal() {
