@@ -9,6 +9,7 @@ const run = (label, cmd) => {
 };
 run('solver', `"${NODE}" --test tests/solver.test.js`);
 run('blocking', `"${NODE}" --test tests/blocking.test.js`);
+run('week context', `"${NODE}" --test tests/week-context.test.js`);
 run('fairness e2e', `"${NODE}" qa/fairness-test.cjs`);
 run('beitritt', `"${NODE}" --test beitritt-website/test/beitritt.test.js`);
 run('team shift', `"${NODE}" qa/team2-final.cjs`);

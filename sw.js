@@ -6,13 +6,14 @@ const ASSETS = [
   './js/core.js',
   './js/ui.js',
   './js/metrics.js',
-  './js/solver.js',
-  './SaniAlarm-Komplett-2026-11-12.saniteam'
+  './js/solver.js'
 ];
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME)
+      // Einzelne fehlende Assets duerfen die Installation nicht verhindern.
+      .then(cache => Promise.all(ASSETS.map(a => cache.add(a).catch(() => null))))
   );
   self.skipWaiting();
 });
@@ -27,7 +28,26 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
+  // Nur GET-Anfragen cachen; Nicht-HTTP/Cross-Origin-Probleme nie blockieren.
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;   // Fonts/CDN direkt vom Netz
+  // Navigation: netzwerk-first (frisches HTML), Fallback auf Cache offline.
+  if (e.request.mode === 'navigate') {
+    e.respondWith(
+      fetch(e.request)
+        .then(r => { const cp = r.clone(); caches.open(CACHE_NAME).then(c => c.put(e.request, cp)); return r; })
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+  // Statische Assets: cache-first, im Hintergrund aktualisieren.
   e.respondWith(
-    caches.match(e.request).then(response => response || fetch(e.request))
+    caches.match(e.request).then(cached => {
+      const net = fetch(e.request)
+        .then(r => { if (r && r.ok) { const cp = r.clone(); caches.open(CACHE_NAME).then(c => c.put(e.request, cp)); } return r; })
+        .catch(() => cached);
+      return cached || net;
+    })
   );
 });

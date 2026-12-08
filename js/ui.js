@@ -2368,7 +2368,22 @@ $('#memQrInvite').onclick = openQrInviteModal;
 $('#addMember').onclick = () => openMember(null);
 
 /* ---------- Start ---------- */
-function renderAll() { renderDashboard(); renderMembers(); renderBars(); renderExams(); renderLog(); renderSettings(); icons(); }
+// Jeder Screen wird einzeln gezeichnet: Ein Fehler in einem Renderer (z. B. Daten aus einem
+// aelteren/teils defekten Backup) darf die anderen Screens nicht mitreißen.
+const RENDER_STEPS = [['dashboard', renderDashboard], ['members', renderMembers], ['bars', renderBars], ['exams', renderExams], ['log', renderLog], ['settings', renderSettings]];
+function renderAll() {
+  const failed = [];
+  RENDER_STEPS.forEach(([name, fn]) => {
+    try { fn(); } catch (e) { failed.push(name); console.error(`SaniAlarm Render-Fehler (${name}):`, e); }
+  });
+  try { icons(); } catch (e) { console.error('Icon-Renderer:', e); }
+  // Sichtbarer, aber nicht blockierender Hinweis, falls ein Screen nicht gezeichnet werden konnte.
+  const host = $('#panicBanner');
+  if (failed.length && host) {
+    host.innerHTML = `<div class="alert"><i data-lucide="triangle-alert"></i><span>Ein Bereich konnte nicht geladen werden (${esc(failed.join(', '))}). Die Daten sind gespeichert; prüfe ggf. das letzte Backup. Details stehen in der Entwicklerkonsole.</span></div>`;
+    try { icons(); } catch (e) { /* ignore */ }
+  }
+}
 // Boot in Try/Catch: Ein Render-Fehler darf nicht verhindern, dass die restlichen
 // Wrappers/Delegationen (weiter unten in dieser Datei) registriert werden.
 try { boot(); loadLog(); renderAll(); save(); renderHeader(); go((location.hash || '').slice(1) || 'home'); }
