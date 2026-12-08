@@ -105,10 +105,12 @@ function renderPanicBanner() {
   const el = $('#panicBanner');
   if (!el) return;
   const em = morningEmergencyCheck(TODAY);
-  if (!em) { el.innerHTML = ''; return; }
+  if (!em) { el.innerHTML = ''; renderSickBanner(el); return; }
 
   if (em.isEmergency) {
+    const sickNowIds = em.entry.team.filter(id => isSickOn(id, TODAY));
     const reason = !em.hasAusb ? 'Kein ausgebildeter Sani (AUSB) anwesend!' : `${absentOrSickNames(em.absentOrSick)} ausgefallen / krank`;
+    const sickHint = sickNowIds.length ? ` · Krank gemeldet: ${sickNowIds.map(id => m(id)?.first || '?').join(', ')}` : '';
     const standbyText = em.standbys.length ? `Verfügbare Springer an der Schule: ${em.standbys.slice(0, 3).map(s => s.first + (s.ausb ? ' (AUSB)' : '')).join(', ')}` : 'Keine Springer sofort verfügbar!';
     el.innerHTML = `
       <div class="panic-banner">
@@ -116,7 +118,7 @@ function renderPanicBanner() {
           <div class="panic-icon"><i data-lucide="siren"></i></div>
           <div class="panic-info">
             <b>Morgen-Alarm! Heutiger Dienst gefährdet</b>
-            <p>${esc(reason)} · ${esc(standbyText)}</p>
+            <p>${esc(reason)}${esc(sickHint)} · ${esc(standbyText)}</p>
           </div>
         </div>
         <button class="btn danger" id="bannerResolveBtn"><i data-lucide="sparkles"></i>Springer einwechseln</button>
@@ -124,8 +126,35 @@ function renderPanicBanner() {
     $('#bannerResolveBtn').onclick = openPanicModal;
   } else {
     el.innerHTML = '';
+    renderSickBanner(el);
   }
   icons();
+}
+
+/* Krankheits-Vorwarnung: kranke Personen, die in den nächsten Tagen noch eingeteilt sind */
+function renderSickBanner(el) {
+  const affected = [];
+  for (let i = 1; i <= 14 && affected.length < 3; i++) {
+    const d = addDays(TODAY, i);
+    if (!isSchool(d)) continue;
+    const e = evaluate(d);
+    if (!e) continue;
+    const sickIds = e.team.filter(id => m(id) && isSickOn(id, d));
+    if (sickIds.length) affected.push({ d, sickIds });
+  }
+  if (!affected.length) return;
+  const inner = affected.map(({ d, sickIds }) =>
+    `<b>${fmtS(d)}</b>: ${sickIds.map(id => esc(m(id)?.first || '?')).join(', ')}`).join(' · ');
+  el.insertAdjacentHTML('beforeend', `
+    <div class="alert" style="margin-top:10px">
+      <i data-lucide="thermometer"></i>
+      <span><b>Krankheits-Warnung:</b> ${inner} – im Plan sind noch Dienste für krank gemeldete Personen eingetragen. Bitte Ersatz einplanen.</span>
+      <button class="btn small ghost" id="sickBannerBtn"><i data-lucide="user-cog"></i>Ersatz regeln</button>
+    </div>`);
+  $('#sickBannerBtn').onclick = () => {
+    const first = affected[0];
+    openSubstituteModal(first.sickIds, first.d);
+  };
 }
 
 function absentOrSickNames(ids) {
@@ -530,7 +559,7 @@ function renderDetail() {
     const editable = !!(info && plan[iso(d)]);
     html += `
       <div class="note"><i data-lucide="${icon}" style="color:${color}"></i><span>${esc(info.note)}</span></div>
-      <div class="team">${info.team.length ? info.team.map(id => m(id) ? `<span class="chip-person ${info.hit.includes(id) ? 'hit' : ''}">${av(m(id))}${esc(short(m(id)))}${info.extra?.includes(id) ? ' <span class="badge spr">SPR</span>' : ''}${m(id).ausb ? ' <span class="badge">AUSB</span>' : ''}${editable ? `<button class="icon-btn del chip-rm" data-rm-person="${id}" title="${esc(fullName(m(id)))} aus diesem Dienst entfernen" aria-label="${esc(fullName(m(id)))} aus diesem Dienst entfernen"><i data-lucide="x"></i></button>` : ''}</span>` : '').join('') : '<span class="muted-s">Noch niemand eingeteilt</span>'}</div>`;
+      <div class="team">${info.team.length ? info.team.map(id => m(id) ? `<span class="chip-person ${info.hit.includes(id) ? 'hit' : ''}">${av(m(id))}${esc(short(m(id)))}${info.extra?.includes(id) ? ' <span class="badge spr">SPR</span>' : ''}${m(id).ausb ? ' <span class="badge">AUSB</span>' : ''}${isSickOn(id, d) ? ' <span class="badge warn">KRANK</span>' : ''}${editable ? `<button class="icon-btn del chip-rm" data-rm-person="${id}" title="${esc(fullName(m(id)))} aus diesem Dienst entfernen" aria-label="${esc(fullName(m(id)))} aus diesem Dienst entfernen"><i data-lucide="x"></i></button>` : ''}</span>` : '').join('') : '<span class="muted-s">Noch niemand eingeteilt</span>'}</div>`;
   }
   if (curMode.key !== 'free') {
     const candidates = rankDayCandidates(d, info);
@@ -543,6 +572,14 @@ function renderDetail() {
     </details>`;
   }
   if (info && plan[iso(d)]) html += `<div class="form-row" style="margin-top:10px"><button class="btn danger wide" data-del-day="${iso(d)}"><i data-lucide="trash-2"></i>Tag aus dem Kalender entfernen</button></div>`;
+  // Krankmeldung direkt aus der Tagesansicht (Alternative zum Weg-Löschen aus dem Plan)
+  if (curMode.key !== 'free') {
+    const sickToday = info?.team.filter(id => isSickOn(id, d)) || [];
+    html += `<div class="form-row" style="margin-top:10px">
+      <button class="btn ghost wide" data-sick-day="${iso(d)}"><i data-lucide="thermometer"></i>Person krank melden</button>
+      ${sickToday.length ? `<button class="btn ghost wide" data-unsick-day="${iso(d)}"><i data-lucide="rotate-ccw"></i>Krankmeldung aufheben (${sickToday.map(id => esc(short(m(id)))).join(', ')})</button>` : ''}
+    </div>`;
+  }
   if (bl.length) html += `<div class="sub-h" style="margin-top:14px">Sperrtage &amp; Stundenblöcke <small>${bl.length}</small></div>${bl.map(blockRow).join('')}`;
   if (info && !info.mark) html += `<div class="form-row" style="margin-top:12px"><button class="btn ghost wide" id="lockCurrentDay"><i data-lucide="lock"></i>Tag manuell fixieren</button></div>`;
   html += `<div class="form-row" style="margin-top:12px"><button class="btn ghost wide" data-new-block="${iso(d)}"><i data-lucide="calendar-x"></i>Sperre für diesen Tag</button></div>`;
@@ -710,6 +747,7 @@ function renderMembers() {
   $('#memCount').textContent = `(${members.length})`;
   $('#resultInfo').textContent = `${list.length} Treffer · ${list.filter(x => x.available).length} verfügbar`;
   const badges = x => (memberQuali(x) === 'ausb' ? '<span class="badge">AUSB</span>' : '') + (memberQuali(x) === 'ausbildung' ? '<span class="badge warn">AZUBI</span>' : '') + (x.springer ? '<span class="badge spr">SPR</span>' : '')
+    + (isSickOn(x.id) ? '<span class="badge warn">KRANK</span>' : '')
     + (teamMates(x).length && !teamHasAusb([x.id, ...teamMates(x).map(y => y.id)]) ? '<span class="badge warn">TEAM!</span>' : '');
   const th = (k, label) => `<th><button data-sort="${k}" aria-label="Sortieren nach ${label}">${label}${sortKey === k ? `<i data-lucide="${sortDir > 0 ? 'arrow-up' : 'arrow-down'}" style="width:13px;height:13px"></i>` : ''}</button></th>`;
   $('#memTable').innerHTML = `<thead><tr>${th('name', 'Name')}${th('cls', 'Klasse')}<th>Rolle</th><th>Team</th>${th('total', 'Gesamt')}${th('year', 'Jahr')}${th('planned', 'Geplant')}<th>Verfügbar</th><th></th></tr></thead><tbody>`
@@ -875,6 +913,48 @@ function askDelete(id) {
   const x = m(id); if (!x) return;
   confirmBox(`${fullName(x)} löschen?`, 'Die Person wird aus Team, Sperrtagen und kommenden Plantagen entfernt (betroffene Tage werden als Konflikt markiert). Das lässt sich nur über ein Backup rückgängig machen.', 'Endgültig löschen',
     () => { deleteMember(id); renderAll(); toast(`${x.first} gelöscht`); });
+}
+
+/* ---------- Krankmeldung-Dialog (Issue #61: über Morgen-Notfall-Modul einrichten) ---------- */
+function openSickModal({ date } = {}) {
+  const d = date || iso(selected >= TODAY ? selected : TODAY);
+  const entry = plan[d];
+  const candidates = (entry?.team || []).filter(id => m(id) && !isSickOn(id, d));
+  const existing = (entry?.team || []).filter(id => isSickOn(id, d));
+  if (!candidates.length && !existing.length) {
+    toast(d === iso(TODAY) ? 'Heute ist niemand eingeteilt – keine Person zum Krankmelden.' : 'An diesem Tag ist niemand eingeteilt.', true);
+    return;
+  }
+  openModal(`<h3 id="mTitle" style="color:var(--red)"><i data-lucide="thermometer" style="vertical-align:-3px"></i> Krankmeldung</h3>
+    <p class="lead">Person für den ${fmt(parse(d))} als erkrankt melden. Die Person wird aus dem heutigen Dienst genommen und es wird automatisch ein Ersatz gesucht.</p>
+    ${existing.length ? `<div class="alert info"><i data-lucide="thermometer"></i><span>Bereits krank gemeldet: <b>${existing.map(id => esc(fullName(m(id)))).join(', ')}</b></span></div>` : ''}
+    <div class="sub-h">Wer ist krank?</div>
+    <div class="list">${candidates.map(id => {
+      const x = m(id);
+      return `<div class="prow" style="border-bottom:1px solid var(--line);padding:8px 0">
+        ${av(x)}<div class="t"><span><b>${esc(fullName(x))}</b>${x.ausb ? ' <span class="badge">AUSB</span>' : ''}</span><small>Klasse ${esc(x.cls)}</small></div>
+        <button class="btn small danger" data-sick-person="${id}" data-sick-day="${d}"><i data-lucide="thermometer"></i>Krank melden</button>
+      </div>`;
+    }).join('') || '<p class="muted" style="padding:10px 0">Alle eingeteilten Personen sind bereits krank gemeldet.</p>'}
+    </div>
+    <div class="modal-actions" style="margin-top:16px"><button class="btn ghost" data-close>Schließen</button></div>`);
+  $$('[data-sick-person]').forEach(b => b.onclick = () => {
+    const id = +b.dataset.sickPerson, day = b.dataset.sickDay;
+    const x = m(id);
+    addSickLeave(id, day, day, '');
+    closeModal();
+    // Automatisch Ersatz über das Morgen-Notfall-Modul suchen (bekannte Regeln: AUSB zuerst, wenig Last)
+    const after = evaluate(parse(day));
+    const stillAbsent = after?.hit || [];
+    save(); renderAll();
+    toast(`${x.first} als krank gemeldet`);
+    if (stillAbsent.length) {
+      setTimeout(() => openSubstituteModal(stillAbsent, parse(day)), 300);
+    } else {
+      setTimeout(() => openSubstituteModal([id], parse(day)), 300);
+    }
+  });
+  icons();
 }
 
 /* ---------- Sperrtag-Dialog (Tages- & Stundenblöcke) ---------- */
@@ -1487,8 +1567,23 @@ function openMemberProfile(id) {
     return `<label class="c-box"><input type="checkbox" data-ag="${k}" ${on ? 'checked' : ''}><span>${fmtS(d)}</span></label>`;
   }).join('') || '<p class="muted-s">Noch keine AG-Treffen erfasst.</p>';
   const qualiBadge = { ausb: '<span class="badge">AUSB</span>', ausbildung: '<span class="badge warn">In Ausbildung</span>', helfer: '<span class="badge spr">Helfer</span>' }[x.quali || (x.ausb ? 'ausb' : 'helfer')] || '';
-  openModal(`<div class="p-head">${av(x)}<div><h3 id="mTitle">${esc(fullName(x))} ${qualiBadge}${x.springer ? '<span class="badge spr">Springer</span>' : ''}</h3>
+  // Krankheits-Warnung: aktuell krank + zukünftige Dienste während einer Krankmeldung
+  const sickNow = isSickOn(id);
+  const futureSickDuties = sickLeaves
+    .filter(s => s.id === id && (s.to || s.from) >= iso(TODAY))
+    .flatMap(s => { const days = [];
+      for (let dd = parse(s.from); iso(dd) <= (s.to || s.from); dd = addDays(dd, 1)) {
+        if (iso(dd) >= iso(TODAY) && isSchool(dd) && evaluate(dd)?.team.includes(id)) days.push(dd);
+      } return days;
+    });
+  const sickWarn = (sickNow || futureSickDuties.length) ? `
+    <div class="alert" style="margin:10px 0"><i data-lucide="thermometer"></i><span>
+      ${sickNow ? '<b>Aktuell krank gemeldet.</b> ' : ''}
+      ${futureSickDuties.length ? `In den nächsten Tagen ist diese Person noch für <b>${futureSickDuties.length} Dienst(e)</b> eingeteilt (${futureSickDuties.slice(0, 5).map(fmtS).join(', ')}${futureSickDuties.length > 5 ? ' …' : ''}) – dort muss ein Ersatz eingespringen.` : ''}
+    </span></div>` : '';
+  openModal(`<div class="p-head">${av(x)}<div><h3 id="mTitle">${esc(fullName(x))} ${qualiBadge}${x.springer ? '<span class="badge spr">Springer</span>' : ''}${sickNow ? ' <span class="badge warn">KRANK</span>' : ''}</h3>
       <p class="muted-s">Klasse ${esc(x.cls)} · ${x.team != null ? 'Team ' + x.team : 'ohne Team'}${x.ausbildungsDatum ? ' · AUSB seit ' + fmtS(parse(x.ausbildungsDatum)) : ''}${x.kontakt ? ' · ' + esc(x.kontakt) : ''}</p></div></div>
+    ${sickWarn}
     <div class="kpi-grid">
       <div><b>${p.duties ?? 0}</b><span>Dienste</span></div>
       <div><b>${p.alarms ?? 0}</b><span>Alarms</span></div>
@@ -1799,8 +1894,9 @@ function openPanicModal() {
   const currentNames = em.entry.team.map(id => {
     const p = m(id);
     if (!p) return 'Unbekannt';
-    const isSick = !p.available || blockedMap(TODAY).has(p.id);
-    return `<span class="chip-person ${isSick ? 'hit' : ''}">${av(p)}${esc(p.first)} ${isSick ? '(abwesend)' : (p.ausb ? '<span class="badge">AUSB</span>' : '')}</span>`;
+    const isSick = !p.available || blockedMap(TODAY).has(p.id) || isSickOn(p.id, TODAY);
+    const sickTag = isSickOn(p.id, TODAY);
+    return `<span class="chip-person ${isSick ? 'hit' : ''}">${av(p)}${esc(p.first)} ${sickTag ? '(krank)' : isSick ? '(abwesend)' : (p.ausb ? '<span class="badge">AUSB</span>' : '')}</span>`;
   }).join(' ');
 
   const standbysHTML = em.standbys.length ? em.standbys.slice(0, 10).map(s => {
@@ -1815,6 +1911,11 @@ function openPanicModal() {
       </div>`;
   }).join('') : '<p class="muted" style="padding:10px 0">Keine weiteren verfügbaren Sanis gefunden!</p>';
 
+  // Erklärung, wer durch wen ersetzt wird – wichtig für Nachvollziehbarkeit im Notfall
+  const absentHint = em.absentOrSick.length
+    ? `<p class="muted-s" style="margin:4px 0 0">Ausgefallen: <b>${esc(absentOrSickNames(em.absentOrSick))}</b>. Beim Klick auf „Einwechseln“ wird die erste abwesende Person ersetzt.</p>`
+    : `<p class="muted-s" style="margin:4px 0 0">Keine abwesende Person im heutigen Team – Einwechseln ergänzt die Person zur Absicherung.</p>`;
+
   openModal(`<h3 id="mTitle" style="color:var(--red)"><i data-lucide="siren" style="vertical-align:-3px"></i> Morgen-Notfall &amp; Panik-Modus</h3>
     <p class="lead">Spontaner Ausfall am heutigen Schultag (${fmt(TODAY)}). Sanitäter können mit einem Klick durch anwesende Springer ersetzt werden.</p>
     
@@ -1828,7 +1929,19 @@ function openPanicModal() {
     </div>
 
     <div class="sub-h">Verfügbare Standby-Springer an der Schule</div>
+    ${absentHint}
     <div class="list" id="panicStandbyList">${standbysHTML}</div>
+
+    ${em.entry.team.filter(id => m(id) && !isSickOn(id, TODAY)).length ? `
+    <div class="sub-h" style="margin-top:14px">Krankmeldung nachträglich</div>
+    <p class="muted-s" style="margin:4px 0 8px">Person im heutigen Team kurzfristig als erkrankt markieren – danach wird automatisch nach Ersatz gesucht.</p>
+    <div class="list">${em.entry.team.filter(id => m(id) && !isSickOn(id, TODAY)).map(id => {
+      const p = m(id);
+      return `<div class="prow" style="border-bottom:1px solid var(--line);padding:6px 0">
+        ${av(p)}<div class="t"><span>${esc(fullName(p))}${p.ausb ? ' <span class="badge">AUSB</span>' : ''}</span><small>Klasse ${esc(p.cls)}</small></div>
+        <button class="btn small ghost" data-sick-person="${id}" data-sick-day="${iso(TODAY)}"><i data-lucide="thermometer"></i>Krank melden</button>
+      </div>`;
+    }).join('')}</div>` : ''}
 
     <div class="modal-actions" style="margin-top:16px">
       <button class="btn ghost" data-close>Schließen</button>
@@ -1836,25 +1949,55 @@ function openPanicModal() {
 
   $$('[data-sub-in]').forEach(b => b.onclick = () => {
     const saniId = +b.dataset.subIn;
-    const newTeam = [...em.entry.team];
-    // Ersetze zuerst den ersten Abwesenden oder füge hinzu
-    const sickIdx = newTeam.findIndex(id => !m(id).available || blockedMap(TODAY).has(id));
-    if (sickIdx >= 0) {
-      newTeam[sickIdx] = saniId;
-    } else {
-      newTeam.push(saniId);
-    }
-    const extraList = [...(em.entry.extra || [])];
+    if (!m(saniId)) { toast('Person nicht gefunden', true); return; }
+    if (m(saniId).id === undefined) return;
+    // Live-Stand ermitteln: Aktuelle Abwesenheiten direkt aus dem Plan lesen
+    // (nicht den Modal-Öffnungs-Zustand em.entry verwenden – der kann veraltet sein,
+    //  wenn mehrere Wechsel hintereinander erfolgen oder der Banner längere Zeit offen war).
+    const entry = plan[iso(TODAY)] || em.entry;
+    const bmToday = blockedMap(TODAY);
+    const absentIds = entry.team.filter(id => m(id) && (!m(id).available || bmToday.has(id)));
+    const newTeam = [...entry.team];
+    // Ersetze zuerst den ersten Abwesenden (positionstreu), sonst ergänze die Person
+    const sickIdx = newTeam.findIndex(id => !m(id) || !m(id).available || bmToday.has(id));
+    if (sickIdx >= 0) newTeam[sickIdx] = saniId;
+    else if (!newTeam.includes(saniId)) newTeam.push(saniId);
+    const extraList = [...(entry.extra || [])];
     if (!extraList.includes(saniId)) extraList.push(saniId);
-    em.entry.team = newTeam;
-    em.entry.extra = extraList;
-    em.entry.status = 'warn';
-    em.entry.tag = 'SPR';
-    em.entry.note = `Notfall-Wechsel: ${m(saniId)?.first} eingewechselt`;
+    // Eingewechselte Person darf selbst nicht krank/gesperrt sein
+    if (!m(saniId).available || bmToday.has(saniId)) {
+      toast(`${m(saniId)?.first} ist heute selbst nicht verfügbar!`, true); return;
+    }
+    // Sicherheit: kein doppelter Eintrag – Ersatz darf nicht bereits im Team stehen
+    if (newTeam.includes(saniId)) { toast(`${m(saniId)?.first} ist bereits im Team`, true); return; }
+    entry.team = newTeam;
+    entry.extra = extraList;
+    entry.status = 'warn';
+    entry.tag = 'SPR';
+    entry.mark = true; // händische Änderung schützt den Tag vor Neu-Generierung
+    const replacedNames = absentIds.map(id => m(id)?.first || '?').join(', ') || 'Unterbesetzung';
+    entry.note = `Notfall-Wechsel: ${m(saniId)?.first} für ${replacedNames} eingewechselt`;
     save();
     renderAll();
     closeModal();
-    toast(`${m(saniId)?.first} erfolgreich eingewechselt!`);
+    // Prüfen, ob danach noch ein Ausfall offen ist → Ersatzliste erneut öffnen
+    const emNow = morningEmergencyCheck(TODAY);
+    if (emNow && emNow.absentOrSick.length) {
+      toast(`${m(saniId)?.first} eingewechselt – weitere Ausfälle offen!`, true);
+      setTimeout(() => openPanicModal(), 350);
+    } else {
+      toast(`${m(saniId)?.first} erfolgreich eingewechselt!`);
+    }
+  });
+  // Krankmeldung direkt aus dem Notfall-Modal heraus (Issue #61)
+  $$('[data-sick-person]').forEach(b => b.onclick = () => {
+    const id = +b.dataset.sickPerson;
+    const x = m(id); if (!x) return;
+    addSickLeave(id, iso(TODAY), iso(TODAY), '');
+    const after = morningEmergencyCheck(TODAY);
+    save(); renderAll(); closeModal();
+    toast(`${x.first} als krank gemeldet`);
+    if (after && after.absentOrSick.length) setTimeout(() => openSubstituteModal(after.absentOrSick, TODAY), 350);
   });
   icons();
 }
@@ -2050,8 +2193,17 @@ function drawQrCode(container, text) {
 
 /* ---------- Globale Delegation ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-del-day],[data-del-block],[data-new-block],[data-new-block-person],[data-open],[data-toggle],[data-del-member],[data-dissolve],[data-sort],[data-rm-person],[data-add-person],#addMember,#memQrInvite,#panicBtn');
+  const t = e.target.closest('[data-del-day],[data-del-block],[data-new-block],[data-new-block-person],[data-open],[data-toggle],[data-del-member],[data-dissolve],[data-sort],[data-rm-person],[data-add-person],[data-sick-day],[data-unsick-day],#addMember,#memQrInvite,#panicBtn');
   if (!t) return;
+  if (t.hasAttribute('data-sick-day')) { openSickModal({ date: t.dataset.sickDay }); return; }
+  if (t.hasAttribute('data-unsick-day')) {
+    const day = t.dataset.unsickDay;
+    const sickNow = (plan[day]?.team || []).filter(id => isSickOn(id, parse(day)));
+    sickNow.forEach(id => removeSickLeave(id));
+    save(); renderAll();
+    toast(`Krankmeldung(en) aufgehoben: ${sickNow.map(id => m(id)?.first || '?').join(', ') || 'keine'}`);
+    return;
+  }
   if (t.id === 'addMember') { openMember(null); return; }
   if (t.id === 'memQrInvite') { openQrInviteModal(); return; }
   if (t.id === 'panicBtn') { openPanicModal(); return; }
@@ -2104,7 +2256,10 @@ $('#addMember').onclick = () => openMember(null);
 
 /* ---------- Start ---------- */
 function renderAll() { renderDashboard(); renderMembers(); renderBars(); renderExams(); renderLog(); renderSettings(); icons(); }
-boot(); loadLog(); renderAll(); save(); renderHeader(); go((location.hash || '').slice(1) || 'home');
+// Boot in Try/Catch: Ein Render-Fehler darf nicht verhindern, dass die restlichen
+// Wrappers/Delegationen (weiter unten in dieser Datei) registriert werden.
+try { boot(); loadLog(); renderAll(); save(); renderHeader(); go((location.hash || '').slice(1) || 'home'); }
+catch (e) { console.error('SaniAlarm Start-Fehler:', e); }
 
 /* ---------- AG-Tages-Checkliste (nur am eingestellten AG-Tag sichtbar) ---------- */
 function renderAgDayCard() {
@@ -2150,7 +2305,7 @@ function renderAgDayCard() {
 function replacementRanking(absentIds, day = TODAY) {
   const bm = blockedMap(day);
   const candidates = members.filter(x =>
-    x.available && !bm.has(x.id) && !absentIds.includes(x.id) &&
+    x.available && !bm.has(x.id) && !absentIds.includes(x.id) && !isSickOn(x.id, day) &&
     (x.springer || x.team == null || !(day && false)));
   // Scoring nach den bekannten Richtlinien: wenig Last, lange her letzter Dienst, AUSB bevorzugt
   const scored = candidates.map(x => {
@@ -2165,20 +2320,39 @@ function replacementRanking(absentIds, day = TODAY) {
 
 function openSubstituteModal(absentIds, day = TODAY) {
   const em = morningEmergencyCheck(day);
-  const ranked = replacementRanking(absentIds, day);
+  const k = iso(day);
+  const curTeam = (plan[k] || plan[iso(TODAY)])?.team || [];
+  // Wichtig: Personen, die bereits im heutigen Team stehen, sind kein Ersatz (sonst Dopplung im Team)
+  const ranked = replacementRanking(absentIds, day).filter(({ x }) => !curTeam.includes(x.id));
   const names = absentIds.map(id => m(id)?.first || '?').join(', ');
+  const hasNoSub = !ranked.length;
   openModal(`<h3 id="mTitle"><i data-lucide="user-cog" style="vertical-align:-3px"></i> Ausfall melden &amp; Ersatz wählen</h3>
     <p class="lead">Ausgefallen: <b>${esc(names)}</b> am ${fmt(day)}. Die Rangliste folgt den bekannten Regeln (AUSB zuerst, wenig Last, lange her letzter Dienst, Springer-Priorität).</p>
+    ${hasNoSub ? `<div class="alert" style="margin:10px 0"><i data-lucide="octagon-alert"></i><span><b>Kein Ersatz verfügbar!</b> Es gibt keine verfügbare Person für diesen Tag. Der Dienst bleibt unbesetzt – bitte den Dienst im Kalender entsprechend markieren oder eine Sperre aufheben.</span></div>` : ''}
     <div class="list" id="rankList">${ranked.map(({ x, priority }, i) => {
       const badge = x.ausb ? '<span class="badge">AUSB</span>' : x.quali === 'ausbildung' ? '<span class="badge warn">AZUBI</span>' : '';
       const reasons = [`Priorität ${(1 - priority).toFixed(2)}`, x.springer ? 'Springer' : x.team != null ? `Team ${x.team}` : 'ohne Team', `${x.total} Dienste`];
       return `<button class="prow" data-subin="${x.id}" style="width:100%;text-align:left;cursor:pointer"><span class="rank">${i + 1}</span>${av(x)}<div class="t"><span>${esc(fullName(x))} ${badge}</span><small>${esc(reasons.join(' · '))}</small></div><i data-lucide="corner-down-right"></i></button>`;
-    }).join('') || '<p class="muted">Niemand verfügbar.</p>'}</div>
+    }).join('') || `<p class="muted">Niemand verfügbar.</p><button class="btn danger wide" id="markNoSubBtn"><i data-lucide="octagon-alert"></i>Als unbesetzt markieren</button>`}</div>
     <div class="modal-actions"><button class="btn ghost" data-close>Schließen</button></div>`, { wide: true });
+  const noSubBtn = $('#markNoSubBtn');
+  if (noSubBtn) noSubBtn.onclick = () => {
+    const e = plan[iso(day)] || plan[iso(TODAY)];
+    if (e) {
+      e.status = 'bad'; e.tag = 'OFFEN'; e.mark = true;
+      e.note = `Kein Ersatz verfügbar für ${names} am ${fmt(day)} – Dienst unbesetzt`;
+      e.warningDetails = [`Kein Ersatz verfügbar für ${names}. Alle übrigen Sanis sind krank, gesperrt oder nicht verfügbar.`];
+      save(); renderAll();
+    }
+    closeModal();
+    toast('Dienst als unbesetzt markiert – bitte Aushang/Schulleitung informieren', true);
+  };
   $$('[data-subin]').forEach(b => b.onclick = () => {
     const saniId = +b.dataset.subin;
     const e = plan[iso(day)] || plan[iso(TODAY)];
     if (!e) { toast('Kein Dienst heute', true); return; }
+    // Sicherheit: kein doppelter Eintrag – Ersatz darf nicht bereits im Team stehen
+    if (e.team.includes(saniId)) { toast(`${m(saniId)?.first} ist bereits im Team`, true); return; }
     e.team = e.team.map(id => absentIds.includes(id) ? saniId : id);
     if (!e.extra.includes(saniId)) e.extra.push(saniId);
     e.status = 'warn'; e.tag = 'SPR';
@@ -2226,7 +2400,9 @@ const _origOpenPanicModal = openPanicModal;
 openPanicModal = function () {
   const em = morningEmergencyCheck(TODAY);
   if (!em) { toast('Heute kein regulärer Schultag', true); return; }
-  const absentIds = em.entry.team.filter(id => !m(id).available || blockedMap(TODAY).has(id));
+  // Kranke Personen zählen hier genauso wie nicht-verfügbare/gesperrte (Issue #61)
+  const absentIds = em.entry.team.filter(id => !m(id).available || blockedMap(TODAY).has(id) || isSickOn(id, TODAY));
   if (absentIds.length) { openSubstituteModal(absentIds, TODAY); return; }
+  if (em.isEmergency) { _origOpenPanicModal(); return; }
   _origOpenPanicModal();
 };

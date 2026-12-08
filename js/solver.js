@@ -82,6 +82,13 @@
     });
     return map;
   }
+  // Krankmeldungen (Issue #61): { id, from, to } werden solverseitig wie Sperrtage behandelt.
+  // o.sickLeaves kommt optional als Option in solveMonth; sonst leer.
+  function sickSet(date, sickLeaves) {
+    const k = iso(date), set = new Set();
+    (sickLeaves || []).forEach(s => { if (s && s.from <= k && k <= (s.to || s.from)) set.add(s.id); });
+    return set;
+  }
   function buildTeams(members) {
     const g = new Map();
     members.forEach(m => { if (m.team != null) { if (!g.has(m.team)) g.set(m.team, []); g.get(m.team).push(m.id); } });
@@ -182,19 +189,22 @@
         return;
       }
       day.blocked = o.ignoreBlocks ? new Map() : blockedMap(day.d, blocks, members);
+      // Krank gemeldete Personen gelten im Solver genauso wie gesperrte Personen
+      day.sick = sickSet(day.d, o.sickLeaves);
+      const isOut = id => day.blocked.has(id) || day.sick.has(id);
       day.cands = teams.map(t => ({
-        t, usable: t.ids.filter(id => { const m = byId.get(id); return m.available && !day.blocked.has(id); })
+        t, usable: t.ids.filter(id => { const m = byId.get(id); return m.available && !isOut(id); })
       })).filter(c => c.usable.length && c.usable.some(id => byId.get(id).ausb)).map(c => {
         if (c.usable.length > day.per) {            // Team größer als Soll-Besetzung: AUSB + wenig belastete zuerst
           c.usable = [...c.usable].sort((a, b) => (byId.get(b).ausb - byId.get(a).ausb) || byId.get(a).total - byId.get(b).total).slice(0, day.per);
         }
         return c;
       });
-      day.springers = members.filter(m => m.springer && m.available && !day.blocked.has(m.id));
+      day.springers = members.filter(m => m.springer && m.available && !isOut(m.id));
       // Ausgebildete ohne festes Team helfen als Ausb-Springer zwischen Präferenz-Teams
-      day.ausbSpringers = members.filter(m => isAusb(m) && !isTrainee(m) && m.team == null && m.available && !day.blocked.has(m.id) && !m.springer);
+      day.ausbSpringers = members.filter(m => isAusb(m) && !isTrainee(m) && m.team == null && m.available && !isOut(m.id) && !m.springer);
       // Trainee-Pool: Auszubildende ohne festes Team, für Mentoring-Dienste
-      day.traineePool = members.filter(m => isTrainee(m) && m.available && !day.blocked.has(m.id));
+      day.traineePool = members.filter(m => isTrainee(m) && m.available && !isOut(m.id));
       day.maxShift = Math.max(day.per, (settings.maxShift || day.per + 2));
     });
 
@@ -349,7 +359,7 @@
           const traineePartners = new Map();
           members.forEach(mm => { if (isTrainee(mm) && mm.team != null) {
             const duo = members.filter(x => x.team === mm.team && isTrainee(x) && x.id !== mm.id
-                && x.available && !day.blocked.has(x.id));
+                && x.available && !day.blocked.has(x.id) && !day.sick.has(x.id));
             if (duo.length) traineePartners.set(mm.id, duo.map(x => x.id));
           }});
           // Ganze Azubi-Gruppe (Duo) nur nehmen, wenn sie ins Limit passt UND sie als
@@ -360,7 +370,8 @@
             // Nur wenn der Trainee tatsächlich ein festes Trainee-Duo-Team hat,
             // gilt die Gruppen-Zuordnung. wishPartners sind KEIN festes Duo.
             if (p.s.team == null) return false;
-            const partners = (traineePartners.get(p.s.id) || []).filter(pid => !team.includes(pid) && !day.blocked.has(pid) && byId.get(pid)?.available);
+            const partners = (traineePartners.get(p.s.id) || []).filter(pid => !team.includes(pid) && !day.blocked.has(pid) && !day.sick.has(pid) && byId.get(pid)?.available
+              && (!byId.get(pid).ausbilderTeamsSpecified || byId.get(pid).ausbilderTeams.includes(t.id)));
             return partners.length > 0 && traineeCount() + 1 + partners.length <= maxTrainees
               && (1 + partners.length) <= (day.maxShift - team.length - taken);
           };

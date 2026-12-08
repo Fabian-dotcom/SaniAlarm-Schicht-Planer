@@ -106,6 +106,9 @@ const fairnessOf = SS.fairness;
 let members = [], blocks = [], plan = {}, einsaetze = [], settings = { ...DEFAULT_SETTINGS };
 let dayModes = {}, inventory = { ...DEFAULT_INVENTORY };
 let agAttendance = {};  // { 'YYYY-MM-DD': [memberIds] } – AG-Treffen-Strichliste
+// Krankmeldungen: [{ id, from, to, note }] – kurzfristige Erkrankung einer Person
+// Anders als Sperrtage nicht manuell als Block, sondern über das Morgen-Notfall-Modul erfasst.
+let sickLeaves = [];
 let lastSaved = null, byId = new Map(), prevPlan = null;
 
 const reindex = () => { byId = new Map(members.map(x => [x.id, x])); };
@@ -159,7 +162,7 @@ function snapshot(kind = 'all') {
   // Standard-Komplett-Backup (.saniteam)
   return { app: 'SaniAlarm', format: 'saniteam', type: 'all', version: 2, exportedAt: ts,
     members: members.map(({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali, ausbildungsStatus, ausbildungsDatum, kontakt, ausbilderTeams, ausbilderTeamLabels, ausbilderTeamPrefs, ausbilderTeamsSpecified, wishPartners }) => ({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsStatus: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsDatum: ausbildungsDatum || null, kontakt: kontakt || '', ausbilderTeams: ausbilderTeams || [], ausbilderTeamLabels: ausbilderTeamLabels || [], ausbilderTeamPrefs: ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!ausbilderTeamsSpecified, wishPartners: wishPartners || [] })),
-    blocks, plan, history: einsaetze, settings, dayModes, inventory, agAttendance };
+    blocks, plan, history: einsaetze, settings, dayModes, inventory, agAttendance, sickLeaves };
 }
 
 function detectFormat(data) {
@@ -226,6 +229,7 @@ function restore(data, options = {}) {
       inventory = { ...DEFAULT_INVENTORY, ...data.inventory };
     }
     if (data.agAttendance && typeof data.agAttendance === 'object') agAttendance = { ...data.agAttendance };
+    if (Array.isArray(data.sickLeaves)) sickLeaves = data.sickLeaves.filter(s => s && Number.isFinite(s.id) && typeof s.from === 'string');
   }
   if (mode === 'all' || mode === 'team') {
     if (data.history != null || data.einsaetze != null || data.log != null) {
@@ -235,6 +239,7 @@ function restore(data, options = {}) {
     if (data.inventory && typeof data.inventory === 'object') inventory = { ...DEFAULT_INVENTORY, ...data.inventory };
     if (data.dayModes && typeof data.dayModes === 'object') dayModes = { ...data.dayModes };
     if (data.agAttendance && typeof data.agAttendance === 'object') agAttendance = { ...data.agAttendance };
+    if (Array.isArray(data.sickLeaves)) sickLeaves = data.sickLeaves.filter(s => s && Number.isFinite(s.id) && typeof s.from === 'string');
   }
 
   return { mode, summary: summary.join(', ') || 'Geladen' };
@@ -337,7 +342,7 @@ function solve(y, mo, opts = {}) {
     if (opts.replaceLocked && opts.from && opts.to && k >= opts.from && k <= opts.to) return; // im Zeitraum freigeben
     lockedEntries[k] = e;
   });
-  const r = SS.solveMonth({ year: y, month: mo, members, blocks, plan, settings, today: TODAY, dayModes,
+  const r = SS.solveMonth({ year: y, month: mo, members, blocks, plan, settings, today: TODAY, dayModes, sickLeaves,
     locked: lockedEntries, ...opts });
   const from = opts.from || `${y}-${String(mo + 1).padStart(2, '0')}-01`;
   const to = opts.to || SS.iso(new Date(y, mo + 1, 0));
@@ -398,14 +403,14 @@ function morningEmergencyCheck(d = TODAY) {
   const entry = evaluate(d);
   if (!entry) return null;
   const currentTeam = entry.team.filter(id => m(id));
-  const absentOrSick = currentTeam.filter(id => !m(id).available || blockedMap(d).has(id));
+  const absentOrSick = currentTeam.filter(id => !m(id).available || blockedMap(d).has(id) || isSickOn(id, d));
   const activeMembers = currentTeam.filter(id => !absentOrSick.includes(id));
   const hasAusb = activeMembers.some(id => m(id).ausb);
   const neededPer = mode.key === 'event' ? 4 : settings.perShift;
   const isEmergency = absentOrSick.length > 0 || !hasAusb || activeMembers.length < neededPer;
 
   const bm = blockedMap(d);
-  const standbys = members.filter(x => x.available && !bm.has(x.id) && !activeMembers.includes(x.id))
+  const standbys = members.filter(x => x.available && !bm.has(x.id) && !isSickOn(x.id, d) && !activeMembers.includes(x.id))
     .sort((a, b) => (b.ausb - a.ausb) || (b.springer - a.springer) || (a.total - b.total));
 
   return {
@@ -420,6 +425,47 @@ function morningEmergencyCheck(d = TODAY) {
     standbys,
     mode
   };
+}
+
+/* ---------- Krankmeldungen (kurzfristige Erkrankung, über Morgen-Notfall-Modul erfasst) ---------- */
+// Liefert alle aktiven Krankmeldungen einer Person an einem Tag
+function sickLeaveOn(id, d = TODAY) {
+  const k = iso(d);
+  return sickLeaves.find(s => s.id === id && s.from <= k && k <= (s.to || s.from)) || null;
+}
+// Ist eine Person an einem Tag explizit als krank gemeldet?
+const isSickOn = (id, d = TODAY) => !!sickLeaveOn(id, d);
+// Nächste zukünftige Krankmeldungen einer Person (für Warnungen "in den nächsten Tagen eingeteilt")
+function upcomingSickDays(id, d = TODAY) {
+  const k = iso(d);
+  return sickLeaves.filter(s => s.id === id && (s.to || s.from) >= k)
+    .map(s => ({ from: s.from, to: s.to || s.from, note: s.note || '',
+      days: monthDays(d.getFullYear(), d.getMonth())
+        .concat(monthDays(...nextMonthArgs(d)))
+        .filter(x => { const xk = iso(x); return xk >= Math.max(s.from, k) && xk <= (s.to || s.from) && isSchool(x) && evaluate(x)?.team.includes(id); })
+    }));
+}
+function nextMonthArgs(d) { const n = new Date(d.getFullYear(), d.getMonth() + 1, 1); return [n.getFullYear(), n.getMonth()]; }
+
+// Krankmeldung anlegen (from = heute, to = optional; standardmäßig 1 Tag)
+function addSickLeave(id, from, to, note = '') {
+  const f = typeof from === 'string' ? from : iso(from);
+  const t = to ? (typeof to === 'string' ? to : iso(to)) : f;
+  const existing = sickLeaves.find(s => s.id === id && s.from === f && (s.to || s.from) === t);
+  if (existing) { existing.note = note || existing.note; save(); return existing; }
+  const leave = { id, from: f, to: t, note };
+  sickLeaves.push(leave);
+  save();
+  return leave;
+}
+// Krankmeldung aufheben (Genesung)
+function removeSickLeave(id, fromIso) {
+  const before = sickLeaves.length;
+  sickLeaves = fromIso == null
+    ? sickLeaves.filter(s => s.id !== id)
+    : sickLeaves.filter(s => !(s.id === id && s.from === fromIso));
+  if (sickLeaves.length !== before) save();
+  return before - sickLeaves.length;
 }
 
 /* ---------- Teams ---------- */
@@ -515,7 +561,8 @@ function evaluate(d) {
   }
   const e = plan[k]; if (!e) return null;
   const bm = blockedMap(d);
-  const hit = e.team.filter(id => !m(id) || bm.has(id) || !m(id).available);
+  const sickNow = id => isSickOn(id, d);
+  const hit = e.team.filter(id => !m(id) || bm.has(id) || !m(id).available || sickNow(id));
   const active = e.team.filter(id => !hit.includes(id));
   const hasAusb = active.some(id => m(id) && m(id).ausb);
   if (!hit.length) {
@@ -525,10 +572,19 @@ function evaluate(d) {
     return { ...e, hit };
   }
   const b = hit.map(id => bm.get(id)).find(Boolean);
-  let note = `Konflikt: ${hit.map(id => m(id)?.first || '?').join(', ')} – ${b ? b.title : 'krank gemeldet'}.`;
+  const sickHits = hit.filter(id => !bm.get(id) && sickNow(id));
+  let note = sickHits.length && !b
+    ? `Krank gemeldet: ${sickHits.map(id => m(id)?.first || '?').join(', ')}.`
+    : `Konflikt: ${hit.map(id => m(id)?.first || '?').join(', ')} – ${b ? b.title : 'krank gemeldet'}.`;
   if (!hasAusb) note += ' (Keine AUSB mehr vor Ort)';
-  const warningDetails = [`Der eingeteilte Dienst kollidiert mit ${hit.map(id => { const member = m(id); const block = bm.get(id); return `${member ? fullName(member) : 'Unbekannte Person'}${block ? `: ${block.title}` : ': nicht verfügbar'}`; }).join('; ')}.`, ...(hasAusb ? [] : ['Nach Abzug der abwesenden Personen bleibt keine ausgebildete Person im Team.']), 'Dieser Tag wurde nicht automatisch neu besetzt, da vorhandene Planeinträge geschützt bleiben.'];
-  return { ...e, hit, status: 'bad', tag: b ? BTYPES[b.type].tag : 'KR', note: `${note} Plan neu generieren.`, warningDetails };
+  const sickNames = sickHits.map(id => `${m(id) ? fullName(m(id)) : 'Unbekannte Person'} (krank gemeldet${sickLeaveOn(id, d)?.note ? `: ${sickLeaveOn(id, d).note}` : ''})`);
+  const warningDetails = [
+    `Der eingeteilte Dienst kollidiert mit ${hit.map(id => { const member = m(id); const block = bm.get(id); const sick = sickNow(id) && !block; return `${member ? fullName(member) : 'Unbekannte Person'}${sick ? ': krank gemeldet' : block ? `: ${block.title}` : ': nicht verfügbar'}`; }).join('; ')}.`,
+    ...(hasAusb ? [] : ['Nach Abzug der abwesenden Personen bleibt keine ausgebildete Person im Team.']),
+    ...(sickNames.length ? ['Kurzfristige Krankmeldung: Bitte im Morgen-Notfall-Modul einen Ersatz einwechseln.'] : []),
+    'Dieser Tag wurde nicht automatisch neu besetzt, da vorhandene Planeinträge geschützt bleiben.'
+  ];
+  return { ...e, hit, status: 'bad', tag: b ? BTYPES[b.type].tag : 'KR', note: `${note} Ersatz im Morgen-Notfall-Modul einwechseln.`, warningDetails, sickHits: sickHits.slice() };
 }
 function monthDays(y, mo) { const out = [], len = new Date(y, mo + 1, 0).getDate(); for (let i = 1; i <= len; i++) { const d = new Date(y, mo, i); if (isSchool(d)) out.push(d); } return out; }
 const openIn = (y, mo) => monthDays(y, mo).filter(d => d >= TODAY).filter(d => evaluate(d)?.status === 'bad').length;
