@@ -1,4 +1,4 @@
-*.iml
+﻿*.iml
 .gradle
 /local.properties
 /.idea/caches
@@ -39,3 +39,8 @@ b*.txt
 *.log
 .idea/*
 !.idea/codeStyles
+
+# Android/Gradle Build-Ausgaben
+/app/build/
+/build/
+.gradle/
