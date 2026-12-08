@@ -23,6 +23,7 @@ $('#generate').onclick = () => {
   const openBefore = rangeDays.filter(d => evaluate(d)?.status === 'bad').length, btn = $('#generate');
   btn.disabled = true; btn.innerHTML = `<i data-lucide="loader-circle" class="spin"></i><span>Prüfe Regeln &amp; Sperrtage …</span>`; icons();
   setTimeout(() => {
+    if (window.SaniUndo) window.SaniUndo.pushUndo(`Plan generieren ${from} – ${to}`);
     prevPlan = JSON.parse(JSON.stringify(plan));
     const r = solve(y, mo, { from, to, replaceExisting, replaceLocked });
     openMemo = { key: `${y}-${mo}`, n: openBefore };

@@ -92,4 +92,7 @@ function go(t) {
 }
 function history_replace(t) { if (window.history && window.history.replaceState) window.history.replaceState(null, '', '#' + t); }
 $$('#nav [data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
+// Undo-Button im Dashboard-Header
+const undoBtnEl = $('#undoBtn');
+if (undoBtnEl) undoBtnEl.onclick = () => { if (window.SaniUndo) window.SaniUndo.trigger(); };
 

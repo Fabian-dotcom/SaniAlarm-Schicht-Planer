@@ -57,6 +57,10 @@ h2{font-size:17px;font-weight:600;letter-spacing:-.2px}
 .btn.primary:disabled{opacity:.8;cursor:wait}
 .btn.ghost{background:var(--surface);border:1px solid #D8D6CB}
 .btn.ghost:hover{background:#F1EFE6}
+.btn.ghost:disabled{opacity:.42;cursor:not-allowed;background:var(--surface)}
+/* Undo-Button mit Schritt-Zaehler */
+.btn.icon-only{padding:10px;gap:2px;position:relative}
+.undo-count{font-size:10px;font-weight:600;color:var(--purple);font-variant-numeric:tabular-nums;margin-left:-2px}
 .btn.dark{background:var(--card);color:#fff}
 .btn.dark:hover{background:#3a3a3a}
 .btn.danger{background:rgba(220,53,69,.1);color:var(--red)}

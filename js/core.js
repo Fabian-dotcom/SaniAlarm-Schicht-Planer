@@ -277,6 +277,24 @@ function save() {
   }
 }
 
+/* ---------- Undo-Anbindung (Issue: Rueckgaengig ueber mehrere Schritte) ---------- */
+if (typeof window !== 'undefined' && window.SaniUndo) {
+  window.SaniUndo.bindUndo(
+    () => ({ members, blocks, plan, einsaetze, settings, dayModes, inventory, agAttendance, sickLeaves }),
+    s => {
+      members = s.members; blocks = s.blocks; plan = s.plan; einsaetze = s.einsaetze;
+      settings = s.settings; dayModes = s.dayModes; inventory = s.inventory;
+      agAttendance = s.agAttendance; sickLeaves = s.sickLeaves;
+      reindex(); save();
+      if (typeof window.renderAll === 'function') window.renderAll();
+    }
+  );
+  window.SaniUndo.trigger = () => {
+    const r = window.SaniUndo.restoreUndo();
+    if (r) { try { toast(`Rückgängig: ${r.label}`); } catch (e) {} }
+  };
+}
+
 /* ---------- Seed (Demo-Daten, Termine relativ zu heute) ---------- */
 const RAW = [
   ['Fabian', 'Keller', '10a', 1, 0, 1, 14], ['Lena', 'Hoffmann', '10b', 1, 1, 1, 11], ['Jonas', 'Becker', '9a', 0, 0, 1, 6], ['Mia', 'Schulz', '10a', 1, 0, 1, 12],

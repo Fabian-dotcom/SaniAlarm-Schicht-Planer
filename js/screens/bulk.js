@@ -29,6 +29,7 @@ function swapModeStart() {
 }
 
 function bulkClearDays(keys) {
+  if (window.SaniUndo) window.SaniUndo.pushUndo(`${keys.length} Tag(e) leeren`);
   keys.forEach(k => delete plan[k]);
   save(); renderAll();
   toast(`${keys.length} Tag(e) geleert`);
@@ -87,6 +88,7 @@ function bulkFillDays(keys) {
     return e && (e.status === 'bad' || (Array.isArray(e.hit) && e.hit.length));
   });
   const commitFill = (fillKeys, preview) => {
+    if (window.SaniUndo) window.SaniUndo.pushUndo(`Vollbelegung (${fillKeys.length} Tage)`);
     const prev = JSON.parse(JSON.stringify(plan));
     Object.entries(preview).forEach(([k, e]) => { plan[k] = JSON.parse(JSON.stringify(e)); });
     fillKeys.forEach(k => { if (!plan[k]) delete plan[k]; });

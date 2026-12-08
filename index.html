@@ -39,6 +39,7 @@
       <header class="page-head">
         <div><h1 id="hello">Hallo</h1><p class="sub" id="todayLine"></p></div>
         <div class="head-actions">
+          <button class="btn ghost icon-only" id="undoBtn" disabled title="Nichts rückgängig zu machen" aria-label="Letzte Änderung rückgängig machen"><i data-lucide="undo-2"></i><span class="undo-count" id="undoCount" hidden></span></button>
           <button class="btn danger" id="panicBtn" title="Sofortige Prüfung auf spontane Krankmeldungen und AUSB-Ausfall"><i data-lucide="siren"></i><span>Morgen-Notfall</span></button>
           <button class="btn ghost" id="blockBtn"><i data-lucide="calendar-x"></i>Sperrtag</button>
           <button class="btn ghost" id="exportBtn"><i data-lucide="share-2"></i>Teilen</button>
@@ -285,6 +286,7 @@
   }
 </script>
 <script src="js/version.js"></script>
+<script src="js/undo.js"></script>
 <script src="js/solver.js"></script>
 <script src="js/metrics.js"></script>
 <script src="js/core.js"></script>

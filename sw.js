@@ -1,9 +1,10 @@
-const CACHE_NAME = 'sanialarm-v8';
+const CACHE_NAME = 'sanialarm-v9';
 const ASSETS = [
   './',
   './index.html',
   './css/app.css',
   './js/version.js',
+  './js/undo.js',
   './js/core.js',
   './js/ui.js',
   './js/screens/dashboard.js',

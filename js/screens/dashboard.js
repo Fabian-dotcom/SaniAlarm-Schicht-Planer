@@ -14,6 +14,7 @@ function renderHeader() {
   $('#dbState').textContent = lastSaved ? `Gespeichert ${pad(lastSaved.getHours())}:${pad(lastSaved.getMinutes())}` : 'Lokal gespeichert';
   const vp = $('#verPill');
   if (vp && window.APP_VERSION) vp.textContent = `v${APP_VERSION.version}`;
+  if (window.SaniUndo) window.SaniUndo.updateUndoUi();
 }
 
 function renderStats() {
