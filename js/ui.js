@@ -98,6 +98,8 @@ function renderHeader() {
   $('#todayLine').textContent = `${WDL[TODAY.getDay()]}, ${TODAY.getDate()}. ${MONTHS[TODAY.getMonth()]} ${TODAY.getFullYear()} · KW ${kw(TODAY)}`;
   $('#meBox').innerHTML = me ? `${av(me)}<span class="mt">${esc(fullName(me))}<small>Klasse ${esc(me.cls)}</small></span>` : `<span class="mt">Kein Profil<small>in Einstellungen wählen</small></span>`;
   $('#dbState').textContent = lastSaved ? `Gespeichert ${pad(lastSaved.getHours())}:${pad(lastSaved.getMinutes())}` : 'Lokal gespeichert';
+  const vp = $('#verPill');
+  if (vp && window.APP_VERSION) vp.textContent = `v${APP_VERSION.version}`;
 }
 
 function renderStats() {
@@ -2062,44 +2064,21 @@ function openPanicModal() {
 
   $$('[data-sub-in]').forEach(b => b.onclick = () => {
     const saniId = +b.dataset.subIn;
-    if (!m(saniId)) { toast('Person nicht gefunden', true); return; }
-    if (m(saniId).id === undefined) return;
-    // Live-Stand ermitteln: Aktuelle Abwesenheiten direkt aus dem Plan lesen
-    // (nicht den Modal-Öffnungs-Zustand em.entry verwenden – der kann veraltet sein,
-    //  wenn mehrere Wechsel hintereinander erfolgen oder der Banner längere Zeit offen war).
-    const entry = plan[iso(TODAY)] || em.entry;
-    const bmToday = blockedMap(TODAY);
-    const absentIds = entry.team.filter(id => m(id) && (!m(id).available || bmToday.has(id)));
-    const newTeam = [...entry.team];
-    // Ersetze zuerst den ersten Abwesenden (positionstreu), sonst ergänze die Person
-    const sickIdx = newTeam.findIndex(id => !m(id) || !m(id).available || bmToday.has(id));
-    if (sickIdx >= 0) newTeam[sickIdx] = saniId;
-    else if (!newTeam.includes(saniId)) newTeam.push(saniId);
-    const extraList = [...(entry.extra || [])];
-    if (!extraList.includes(saniId)) extraList.push(saniId);
-    // Eingewechselte Person darf selbst nicht krank/gesperrt sein
-    if (!m(saniId).available || bmToday.has(saniId)) {
-      toast(`${m(saniId)?.first} ist heute selbst nicht verfügbar!`, true); return;
-    }
-    // Sicherheit: kein doppelter Eintrag – Ersatz darf nicht bereits im Team stehen
-    if (newTeam.includes(saniId)) { toast(`${m(saniId)?.first} ist bereits im Team`, true); return; }
-    entry.team = newTeam;
-    entry.extra = extraList;
-    entry.status = 'warn';
-    entry.tag = 'SPR';
-    entry.mark = true; // händische Änderung schützt den Tag vor Neu-Generierung
-    const replacedNames = absentIds.map(id => m(id)?.first || '?').join(', ') || 'Unterbesetzung';
-    entry.note = `Notfall-Wechsel: ${m(saniId)?.first} für ${replacedNames} eingewechselt`;
+    // Issue #68: Wechsel laeuft ueber die zentrale, getestete Logik (Guards vor Mutation,
+    // Krankmeldung zaehlt als Ausfall). Das UI entscheidet nur noch ueber das Feedback.
+    const res = swapIntoShift(iso(TODAY), saniId);
+    if (!res.ok) { toast(res.reason || 'Wechsel nicht möglich', true); return; }
+    const x = m(saniId);
     save();
     renderAll();
     closeModal();
-    // Prüfen, ob danach noch ein Ausfall offen ist → Ersatzliste erneut öffnen
+    // Pruefen, ob danach noch ein Ausfall offen ist → Ersatzliste erneut oeffnen
     const emNow = morningEmergencyCheck(TODAY);
     if (emNow && emNow.absentOrSick.length) {
-      toast(`${m(saniId)?.first} eingewechselt – weitere Ausfälle offen!`, true);
+      toast(`${x?.first} eingewechselt – weitere Ausfälle offen!`, true);
       setTimeout(() => openPanicModal(), 350);
     } else {
-      toast(`${m(saniId)?.first} erfolgreich eingewechselt!`);
+      toast(`${x?.first} erfolgreich eingewechselt!`);
     }
   });
   // Krankmeldung direkt aus dem Notfall-Modal heraus (Issue #61)

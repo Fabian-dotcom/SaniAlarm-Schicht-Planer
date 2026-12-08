@@ -65,6 +65,9 @@ const SCHOOL_HOURS = [
 ];
 const DB_KEY = 'saniteam.v2';
 const LEGACY_DB_KEYS = ['saniteam.v1'];
+// Versions-Spiegel: version.js setzt window.APP_VERSION. In Node (Tests) fehlt es → sichere Defaults.
+const SS_APP_VERSION = () => (typeof window !== 'undefined' && window.APP_VERSION && window.APP_VERSION.version) || '4.0.0';
+const SS_SCHEMA_VERSION = (typeof window !== 'undefined' && window.APP_VERSION && window.APP_VERSION.schemaVersion) || 2;
 
 /* ---------- Raum- & Ortshelfer ---------- */
 const SPECIAL_PLACES = ['Sporthalle', 'Schulhof', 'Mensa', 'Sanitätsraum B014', 'Sekretariat / Verwaltung', 'Pausenhalle / Foyer', 'Bibliothek', 'Außengelände / Sportplatz', 'Sonstiges'];
@@ -158,22 +161,25 @@ function cleanMember(x) {
 
 function snapshot(kind = 'all') {
   const ts = new Date().toISOString();
+  // Versionierung (Issue: Versionierung): Jede Export-Datei traegt die App-Version, damit
+  // man spaeter vergleichen kann, mit welchem Stand Daten erzeugt wurden.
+  const meta = () => ({ appVersion: SS_APP_VERSION(), schemaVersion: SS_SCHEMA_VERSION });
   if (kind === 'team') {
-    return { app: 'SaniAlarm', format: 'saniteam', type: 'team', version: 2, exportedAt: ts,
+    return { app: 'SaniAlarm', format: 'saniteam', type: 'team', version: 2, exportedAt: ts, ...meta(),
       members: members.map(({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali, ausbildungsStatus, ausbildungsDatum, kontakt, ausbilderTeams, ausbilderTeamLabels, ausbilderTeamPrefs, ausbilderTeamsSpecified, wishPartners }) => ({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsStatus: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsDatum: ausbildungsDatum || null, kontakt: kontakt || '', ausbilderTeams: ausbilderTeams || [], ausbilderTeamLabels: ausbilderTeamLabels || [], ausbilderTeamPrefs: ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!ausbilderTeamsSpecified, wishPartners: wishPartners || [] })),
       settings };
   }
   if (kind === 'plan') {
-    return { app: 'SaniAlarm', format: 'saniplan', type: 'plan', version: 2, exportedAt: ts, plan, dayModes };
+    return { app: 'SaniAlarm', format: 'saniplan', type: 'plan', version: 2, exportedAt: ts, ...meta(), plan, dayModes };
   }
   if (kind === 'log') {
-    return { app: 'SaniAlarm', format: 'sanilog', type: 'log', version: 2, exportedAt: ts, history: einsaetze, inventory };
+    return { app: 'SaniAlarm', format: 'sanilog', type: 'log', version: 2, exportedAt: ts, ...meta(), history: einsaetze, inventory };
   }
   if (kind === 'blocks') {
-    return { app: 'SaniAlarm', format: 'saniblocks', type: 'blocks', version: 2, exportedAt: ts, blocks };
+    return { app: 'SaniAlarm', format: 'saniblocks', type: 'blocks', version: 2, exportedAt: ts, ...meta(), blocks };
   }
   // Standard-Komplett-Backup (.saniteam)
-  return { app: 'SaniAlarm', format: 'saniteam', type: 'all', version: 2, exportedAt: ts,
+  return { app: 'SaniAlarm', format: 'saniteam', type: 'all', version: 2, exportedAt: ts, ...meta(),
     members: members.map(({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali, ausbildungsStatus, ausbildungsDatum, kontakt, ausbilderTeams, ausbilderTeamLabels, ausbilderTeamPrefs, ausbilderTeamsSpecified, wishPartners }) => ({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsStatus: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsDatum: ausbildungsDatum || null, kontakt: kontakt || '', ausbilderTeams: ausbilderTeams || [], ausbilderTeamLabels: ausbilderTeamLabels || [], ausbilderTeamPrefs: ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!ausbilderTeamsSpecified, wishPartners: wishPartners || [] })),
     blocks, plan, history: einsaetze, settings, dayModes, inventory, agAttendance, sickLeaves };
 }
@@ -412,6 +418,53 @@ const rangeLabel = b => {
   return base;
 };
 
+/* ---------- Notfall-Wechsel (Issue #68) ----------
+ * Zentrale, testbare Logik fuer den Morgen-Notfall. Frueher steckte sie im UI und hatte zwei
+ * Fehler: Guards liefen NACH der Mutation, und Krankmeldungen wurden nicht als Ausfall gewertet. */
+// Ist eine Person an einem Tag tatsaechlich einsatzfaehig?
+function personOutOn(id, d = TODAY) {
+  const x = m(id);
+  if (!x) return true;
+  return !x.available || blockedMap(d).has(id) || isSickOn(id, d);
+}
+// Alle ausgefallenen Personen eines Team-Eintrags (abwesend, gesperrt ODER krank).
+function absentMembersIn(entry, d = TODAY) {
+  return (entry?.team || []).filter(id => personOutOn(id, d));
+}
+/**
+ * Wechselt eine Person in den Dienst ein – transaktional: bei ungueltigem Ersatz wird
+ * der Eintrag NICHT veraendert.
+ * @returns {{ok:boolean, reason?:string, entry?:object, replaced?:number[]}}
+ */
+function swapIntoShift(dayKey, newId) {
+  const d = parse(dayKey);
+  const entry = plan[dayKey];
+  const x = m(newId);
+  if (!entry) return { ok: false, reason: 'Für diesen Tag gibt es keinen Planeintrag.' };
+  if (!x) return { ok: false, reason: 'Person nicht gefunden.' };
+  // --- Guards VOR jeder Mutation ---
+  if (personOutOn(newId, d)) return { ok: false, reason: `${x.first} ist an diesem Tag selbst abwesend oder krank.` };
+  const absent = absentMembersIn(entry, d);
+  const team = [...(entry.team || [])];
+  const alreadyInTeam = team.includes(newId) && !absent.includes(newId);
+  if (alreadyInTeam) return { ok: false, reason: `${x.first} ist bereits im Team.` };
+  const sickIdx = team.findIndex(id => absent.includes(id));
+  const replaced = sickIdx >= 0 ? [team[sickIdx]] : [];
+  const nextTeam = [...team];
+  if (sickIdx >= 0) nextTeam[sickIdx] = newId; else nextTeam.push(newId);
+  const nextExtra = [...(entry.extra || [])];
+  if (!nextExtra.includes(newId)) nextExtra.push(newId);
+  // --- Mutation erst jetzt ---
+  entry.team = nextTeam;
+  entry.extra = nextExtra;
+  entry.status = 'warn';
+  entry.tag = 'SPR';
+  entry.mark = true; // haendische Aenderung schuetzt den Tag vor Neu-Generierung
+  const replacedNames = replaced.map(id => m(id)?.first || '?').join(', ') || 'Unterbesetzung';
+  entry.note = `Notfall-Wechsel: ${x.first} für ${replacedNames} eingewechselt`;
+  return { ok: true, entry, replaced };
+}
+
 /* ---------- Tages-Modi Helfer ---------- */
 function getDayMode(d) {
   const k = iso(d);
@@ -436,7 +489,7 @@ function morningEmergencyCheck(d = TODAY) {
   const entry = evaluate(d);
   if (!entry) return null;
   const currentTeam = entry.team.filter(id => m(id));
-  const absentOrSick = currentTeam.filter(id => !m(id).available || blockedMap(d).has(id) || isSickOn(id, d));
+  const absentOrSick = currentTeam.filter(id => personOutOn(id, d));
   const activeMembers = currentTeam.filter(id => !absentOrSick.includes(id));
   const hasAusb = activeMembers.some(id => m(id).ausb);
   const neededPer = mode.key === 'event' ? 4 : settings.perShift;

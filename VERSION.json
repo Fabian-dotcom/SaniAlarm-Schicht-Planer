@@ -1,0 +1,29 @@
+{
+  "app": "SaniAlarm",
+  "name": "SaniAlarm Schichtplaner",
+  "version": "4.1.0",
+  "build": "2026.12.08",
+  "schemaVersion": 2,
+  "channel": "desktop-webapp",
+  "ogVersion": "3.0.0",
+  "history": [
+    {
+      "version": "3.0.0",
+      "epoch": "android-app",
+      "note": "Native Android-App (Kotlin), .saniteam-Dateiformat, 6 Tabs",
+      "until": "2026-11"
+    },
+    {
+      "version": "4.0.0",
+      "epoch": "web-app",
+      "note": "Umstieg auf Web-App (HTML/CSS/JS, PWA, Offline-Cache); Solver, Fairness-Engine, Krankmodul, Saniraum, Statistik-Umschalter",
+      "since": "2026-11"
+    },
+    {
+      "version": "4.1.0",
+      "epoch": "web-app",
+      "note": "Notfall-Wechsellogik zentralisiert und repariert; Versionsanzeige + appVersion in Exporten",
+      "since": "2026-12"
+    }
+  ]
+}

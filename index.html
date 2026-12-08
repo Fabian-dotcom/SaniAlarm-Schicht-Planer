@@ -28,6 +28,7 @@
     </nav>
     <div class="side-foot">
       <div class="db-pill"><i data-lucide="database"></i><span id="dbState">Lokal gespeichert</span></div>
+      <div class="ver-pill" id="verPill" title="App-Version"></div>
       <div class="me" id="meBox"></div>
     </div>
   </aside>
@@ -283,6 +284,7 @@
       .catch(err => console.error('SW Error:', err));
   }
 </script>
+<script src="js/version.js"></script>
 <script src="js/solver.js"></script>
 <script src="js/metrics.js"></script>
 <script src="js/core.js"></script>
