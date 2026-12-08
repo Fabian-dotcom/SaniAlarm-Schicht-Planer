@@ -37,7 +37,7 @@
     || (m.ausb && m.quali !== 'helfer'));
 
   /* Strafkosten: Sperrtage haben keine Kosten, weil sie gar nicht erst in der Domäne vorkommen */
-  const PEN = { wd: 20, week: 60, fm: 80, sprWeek: 30, sprOnly: 40, missing: 150, none: 1000, extra: 2 };
+  const PEN = { wd: 20, week: 60, weekHard: 400, fm: 80, sprWeek: 30, sprOnly: 40, missing: 150, none: 1000, extra: 2 };
   const LABEL = {
     wd: 'Wochentag-Regel gelockert',
     week: 'Wochen-Limit gelockert',
@@ -299,7 +299,10 @@
       for (const c of day.cands) {
         const t = c.t, viol = []; let cost = 0;
         const sameWeek = get(U.week, t.id + '|' + day.wk) > 0;
-        if (sameWeek) { viol.push('week'); cost += PEN.week; }
+        // Issue #63: Zweiter Einsatz desselben Teams in derselben KW ist deutlich teurer als ein
+        // einmaliger Regelbruch – verhindert, dass Teams doppelt gepackt werden, während ein
+        // anderes Team in der Woche frei bleibt. Bleibt weich (Planbarkeit vor Perfektion).
+        if (sameWeek) { viol.push('week'); cost += PEN.week + PEN.weekHard * (get(U.week, t.id + '|' + day.wk) - 1); }
         if (!sameWeek && settings.weekday && get(U.wd, t.id + '|' + day.ym + '|' + day.wd) > 0) { viol.push('wd'); cost += PEN.wd; }
         if (!sameWeek && settings.friMon) {
           const other = day.wd === 1 ? day.fri : day.wd === 5 ? day.mon : null;
