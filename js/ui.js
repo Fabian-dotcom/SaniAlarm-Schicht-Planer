@@ -60,7 +60,23 @@ function confirmBox(title, text, okLabel, onOk, details = null) {
 }
 
 /* ---------- Navigation ---------- */
+// Issue #66: Zoom-Reset bei Tab-Wechsel. Nach Fokus/Tabwechsel kann eine Zoom-Stufe
+// "kleben" (font-boosting/text autosizing). Wir setzen bei jedem Tabwechsel: Fokus lösen,
+// Scroll-Reset und ggf. Zoom-Meta auf den Ausgangswert zurücksetzen (nur falls nötig).
+function resetMobileZoom() {
+  try {
+    if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+    if (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > 0.01) {
+      const vp = document.querySelector('meta[name="viewport"]');
+      if (vp) {
+        const orig = vp.getAttribute('content') || 'width=device-width, initial-scale=1';
+        vp.setAttribute('content', orig.replace(/maximum-scale=[\d.]+/, 'maximum-scale=1').replace(/initial-scale=[\d.]+/, 'initial-scale=1'));
+      }
+    }
+  } catch (e) { /* nicht kritisch */ }
+}
 function go(t) {
+  resetMobileZoom();
   if (!$('#s-' + t)) t = 'home';
   tab = t;
   $$('#nav [data-tab]').forEach(x => { if (x.dataset.tab === t) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
@@ -181,7 +197,7 @@ function renderNext() {
   el.innerHTML = `
     <div class="row"><div><div class="eyebrow">Mein nächster Dienst</div><div class="date">${WDL[d.getDay()]}, ${d.getDate()}. ${MON3[d.getMonth()]}</div></div>
       <span class="pill"><i data-lucide="clock"></i>${rel}</span></div>
-    <div class="meta"><span><i data-lucide="clock-3"></i>${shiftTime}</span><span><i data-lucide="map-pin"></i>${DEFAULT_LOCATION}</span></div>
+    <div class="meta"><span><i data-lucide="clock-3"></i>${shiftTime}</span><span><i data-lucide="map-pin"></i>${esc(saniRoomLabel())}</span></div>
     <div class="partners"><span class="stack">${partners.map(x => av(x)).join('')}</span>mit ${esc(partners.filter(x => x.id !== me.id).map(x => x.first).join(', ') || 'niemandem')}</div>`;
   el.setAttribute('aria-label', 'Nächsten Dienst im Kalender anzeigen');
   const dd = new Date(d);
@@ -225,11 +241,17 @@ function bulkClearDays(keys) {
    noch offene Tage gefüllt. Nur wenn ein bestehender Eintrag gegen harte
    Regeln verstößt (Sperrtag, Abwesenheit, kein AUSB), wird gewarnt und
    erst nach Bestätigung neu belegt. */
-function bulkFillDays(keys) {
+function bulkFillDays(keys, fillOpts = {}) {
   if (!keys.length) return;
   const daysChosen = [...keys].sort();
   const empty = daysChosen.filter(k => !plan[k]);
   const existing = daysChosen.filter(k => plan[k]);
+  // Issue #63: Optionen für die Vollbelegung
+  const opts = {
+    replaceConflicts: fillOpts.replaceConflicts ?? true,
+    replaceAll: fillOpts.replaceAll === true,
+    settingsOverride: fillOpts.perShift ? { perShift: fillOpts.perShift } : null,
+  };
   // Bestehende Tage prüfen: Verstöße gegen harte Regeln (Sperrtage, Abwesenheit, AUSB-Pflicht)
   const conflicts = existing.filter(k => {
     const e = evaluate(parse(k));
@@ -237,7 +259,7 @@ function bulkFillDays(keys) {
   });
   const runFill = extraKeys => {
     const prev = JSON.parse(JSON.stringify(plan));
-    const fillKeys = [...empty, ...extraKeys].sort();
+    const fillKeys = opts.replaceAll ? daysChosen : [...empty, ...(opts.replaceConflicts ? extraKeys : [])].sort();
     if (!fillKeys.length) {
       openModal(`<h3 id="mTitle">Nichts zu belegen</h3><p class="lead">Alle ausgewählten Tage sind bereits vollständig eingetragen und regelkonform.</p>
         <div class="modal-actions"><button class="btn primary" data-close>Fertig</button></div>`);
@@ -251,7 +273,7 @@ function bulkFillDays(keys) {
       const [yy, mm] = ymKey.split('-').map(Number);
       const inMonth = fillKeys.filter(k => k.slice(0, 7) === ymKey);
       const lo = inMonth[0], hi = inMonth[inMonth.length - 1];
-      stats = solve(yy, mm - 1, { from: lo, to: hi, replaceExisting: false });
+      stats = solve(yy, mm - 1, { from: lo, to: hi, replaceExisting: opts.replaceAll, settingsOverride: opts.settingsOverride });
     });
     const filled = fillKeys.filter(k => plan[k]);
     save(); renderAll();
@@ -262,18 +284,36 @@ function bulkFillDays(keys) {
       <div class="modal-actions"><button class="btn ghost" id="bulkUndo"><i data-lucide="undo-2"></i>Rückgängig</button><button class="btn primary" data-close>Fertig</button></div>`);
     $('#bulkUndo').onclick = () => { plan = prev; prevPlan = null; save(); renderAll(); closeModal(); toast('Massenbelegung zurückgenommen'); };
   };
-  if (!conflicts.length) { runFill([]); return; }
-  // Warnung vor Neu-Belegung regelwidriger Tage
+  if (!conflicts.length && !fillOpts.replaceAll) { runFill([]); return; }
+  // Vollbelegungs-Dialog mit Optionen (Issue #63)
   const list = conflicts.map(k => {
     const e = evaluate(parse(k));
     return `<div class="set-line"><span>${fmtS(parse(k))}<small>${esc(e?.note || 'regelwidrig')}</small></span><span class="status-pill bad">Konflikt</span></div>`;
   }).join('');
-  openModal(`<h3 id="mTitle">Regelwidrige Tage gefunden</h3>
-    <p class="lead">${conflicts.length} von ${existing.length} bereits eingetragenen Tagen verstoßen gegen harte Regeln (Sperrtage, Abwesenheit oder fehlende AUSB-Person). Diese müssen neu belegt werden, sonst bleiben sie konfliktbehaftet.</p>
-    <div class="list" style="margin:10px 0">${list}</div>
-    <p class="muted-s">Alle regelkonformen Tage bleiben unverändert – es wird nur ergänzt.</p>
-    <div class="modal-actions"><button class="btn ghost" data-close>Nur leere Tage füllen</button><button class="btn primary" id="bulkRefill">Konflikte neu belegen</button></div>`);
-  $('#bulkRefill').onclick = () => { closeModal(); runFill(conflicts); };
+  openModal(`<h3 id="mTitle">Vollbelegung – Optionen</h3>
+    <p class="lead">${empty.length} leere Tag(e), ${existing.length} bereits belegt${conflicts.length ? ` (davon ${conflicts.length} mit Konflikt)` : ''}.</p>
+    <div class="list" style="margin:10px 0">
+      <label class="c-box"><input type="checkbox" id="fillOnlyEmpty" ${!fillOpts.replaceAll ? 'checked' : ''}><span>Nur leere Tage füllen – bestehende Einträge bleiben</span></label>
+      <label class="c-box"><input type="checkbox" id="fillReplaceConflicts" ${conflicts.length ? 'checked' : ''} ${fillOpts.replaceAll ? 'disabled' : ''}><span>Konflikt-Tage neu belegen (${conflicts.length})</span></label>
+      <label class="c-box"><input type="checkbox" id="fillReplaceAll" ${fillOpts.replaceAll ? 'checked' : ''}><span><b>Alles neu optimieren</b> – auch bestehende, regelkonforme Tage im Zeitraum</span></label>
+    </div>
+    <label class="form-label" for="fillPerShift">Sanis pro Dienst (nur für diese Belegung)</label>
+    <input class="inp" type="number" id="fillPerShift" min="1" max="4" value="${settings.perShift}" style="max-width:120px">
+    ${conflicts.length ? `<div class="sub-h" style="margin-top:12px">Konflikte <small>${conflicts.length}</small></div><div class="list" style="margin-top:6px;max-height:180px;overflow:auto">${list}</div>` : ''}
+    <div class="modal-actions"><button class="btn ghost" data-close>Abbrechen</button><button class="btn primary" id="fillGo"><i data-lucide="sparkles"></i>Belegen</button></div>`);
+  const syncCbs = () => {
+    const all = $('#fillReplaceAll').checked;
+    $('#fillOnlyEmpty').checked = !all;
+    $('#fillReplaceConflicts').disabled = all;
+    $('#fillOnlyEmpty').disabled = all;
+  };
+  $('#fillReplaceAll').onchange = syncCbs;
+  $('#fillGo').onclick = () => {
+    const all = $('#fillReplaceAll').checked;
+    const per = Math.min(4, Math.max(1, +$('#fillPerShift').value || settings.perShift));
+    closeModal();
+    bulkFillDays(keys, { replaceAll: all, replaceConflicts: !all && $('#fillReplaceConflicts').checked, perShift: per });
+  };
 }
 
 /* Berechnet für jede Auswahl die angrenzenden bestehenden Tage derselben Kalenderwochen
@@ -1155,7 +1195,7 @@ function makePdf(y, mo) {
   const header = () => {
     doc.setFillColor(39, 39, 39); doc.rect(0, 0, 210, 30, 'F');
     doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(19); doc.text(`Dienstplan ${MONTHS[mo]} ${y}`, 16, 16);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(200, 168, 246); doc.text(`Schulsanitätsdienst · ${DEFAULT_LOCATION} · 1. große Pause`, 16, 23);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(200, 168, 246); doc.text(`Schulsanitätsdienst · ${saniRoomLabel()} · 1. große Pause`, 16, 23);
   };
   header();
   let yy = 42;
@@ -1192,7 +1232,7 @@ async function makePng(y, mo) {
     g.fillStyle = !e ? '#D3D1C6' : { ok: '#34C759', warn: '#FFC107', bad: '#DC3545' }[e.status];
     g.beginPath(); g.arc(W - 84, y0 + 29, 11, 0, Math.PI * 2); g.fill();
   });
-  g.fillStyle = '#6F6E68'; g.font = '400 22px Outfit, sans-serif'; g.fillText(`${DEFAULT_LOCATION} · 1. große Pause · Tausch nur nach Absprache`, 72, H - 48);
+  g.fillStyle = '#6F6E68'; g.font = '400 22px Outfit, sans-serif'; g.fillText(`${saniRoomLabel()} · 1. große Pause · Tausch nur nach Absprache`, 72, H - 48);
   c.toBlob(b => deliver(b, `Dienstplan-${MONTHS[mo]}-${y}.png`), 'image/png');
 }
 
@@ -1282,7 +1322,7 @@ function renderInvCounters() {
 function openInventoryModal() {
   const draw = () => {
     openModal(`<h3 id="mTitle">Verbandsmaterial-Lagerbestand</h3>
-      <p class="lead">Bestand im Sanitätsraum prüfen und Nachbestellungen organisieren.</p>
+      <p class="lead">Bestand im ${esc(saniRoomLabel())} prüfen und Nachbestellungen organisieren.</p>
       <div class="list" style="margin-top:14px">
         ${Object.entries(inventory).map(([k, it]) => {
           const isLow = it.count <= it.warnAt;
@@ -1456,27 +1496,40 @@ function tfRange() {
 /* Toggle: Auszubildende in die Statistik einbeziehen oder ausblenden.
    Auszubildende sind oft erst seit Kurzem dabei und verzerren den Durchschnitt. */
 let statIncludeTrainees = false;
+/* Issue #65: Geplante Zukunftstage mitzählen oder nur bereits gelaufene (bis heute) Tage auswerten.
+   'today' = nur gelaufene/bisherige Tage, 'all' = geplant + gelaufen. */
+let statRangeMode = (() => { const v = settings.statRangeMode; return v === 'all' || v === 'today' ? v : 'today'; })();
 const isTraineeMember = x => x.quali === 'ausbildung' || x.ausbildungsStatus === 'ausbildung' || x.inAusbildung === true || x.trainee === true || x.azubi === true || x.isTrainee === true;
 
 function metricsSnapshot() {
   const r = tfRange();
+  // Nur gelaufene Tage: Zeitraum nach heute abschneiden (Zukunftstage fließen nicht ein)
+  const to = statRangeMode === 'today' && r.to > iso(TODAY) ? iso(TODAY) : r.to;
+  // Nur gelaufene Tage: Einsätze zählen nur für bereits vergangene/heutige Tage (keine Zukunftsschätzung)
+  const einsatzPool = (statRangeMode === 'today' && r.to > iso(TODAY))
+    ? einsaetze.filter(ev => ev.d <= to)
+    : einsaetze;
   const memberPool = statIncludeTrainees ? members : members.filter(x => !isTraineeMember(x));
-  const per = SM.memberMetrics({ members: memberPool, plan, einsaetze, blocks, today: TODAY, perShift: settings.perShift, from: r.from, to: r.to });
+  const per = SM.memberMetrics({ members: memberPool, plan, einsaetze: einsatzPool, blocks, today: TODAY, perShift: settings.perShift, from: r.from, to });
   const group = SM.groupFairness(per);
   const kpi = SM.dashboardKPIs(per, group);
   const scores = SM.solverScores(per, { weights: { f: settings.wF, r: settings.wR, s: settings.wS, k: settings.wK, t: settings.wT } });
   const scoreById = new Map(scores.map(s => [s.id, s]));
-  return { per, group, kpi, scoreById };
+  return { per, group, kpi, scoreById, rangeTo: to };
 }
 function renderBars() {
-  const { per, group, kpi, scoreById } = metricsSnapshot();
+  const { per, group, kpi, scoreById, rangeTo } = metricsSnapshot();
   // --- KPI-Karten ---
   const vkColor = kpi.vkOk ? 'var(--green)' : kpi.vk < 30 ? 'var(--orange)' : 'var(--red)';
+  const modeNote = statRangeMode === 'today'
+    ? `Nur gelaufene Tage berücksichtigt · Stand ${fmtS(TODAY)}`
+    : 'Geplante und gelaufene Tage berücksichtigt';
   $('#summary').innerHTML =
     statCard('calendar-check', 'var(--green)', 'Bereitschafts-Fairness', kpi.readinessFairness, null, '%')
     + statCard('siren', 'var(--pink)', 'Einsatz-Fairness', kpi.alarmFairness, null, '%')
     + statCard('scale', 'var(--lav)', 'Gesamtbelastung', kpi.combined, null, '%')
-    + statCard('sigma', vkColor, `VK ${kpi.vkOk ? 'im Ziel' : 'zu hoch'}`, kpi.vk, null, '%');
+    + statCard('sigma', vkColor, `VK ${kpi.vkOk ? 'im Ziel' : 'zu hoch'}`, kpi.vk, null, '%')
+    + `<p class="muted-s" style="grid-column:1/-1;margin:-8px 0 0"><i data-lucide="${statRangeMode === 'today' ? 'history' : 'calendar-clock'}" style="width:13px;height:13px;vertical-align:-2px"></i> ${esc(modeNote)}</p>`;
   // --- Balken je nach Metrik-Ansicht ---
   const valOf = p => metricView === 'alarm' ? p.alarms : p.duties;
   // ALLE Mitglieder – auch ohne Dienste (0-Werte); sie werden ganz unten sortiert und sind zuerst einzuteilen
@@ -1519,6 +1572,33 @@ if (traineeToggle) traineeToggle.onclick = () => {
   traineeToggle.setAttribute('aria-pressed', statIncludeTrainees);
   traineeToggle.innerHTML = `<i data-lucide="graduation-cap"></i> ${statIncludeTrainees ? 'Azubis einbezogen' : 'Azubis ausgeschlossen'}`;
   icons(); renderBars();
+};
+/* Issue #65: Umschalter geplant/gelaufen – in settings persistiert */
+let statRangeToggle = $('#statRangeToggle');
+if (!statRangeToggle) {
+  const host = $('#mv');
+  if (host) {
+    statRangeToggle = document.createElement('button');
+    statRangeToggle.id = 'statRangeToggle';
+    statRangeToggle.className = 'fchip';
+    statRangeToggle.title = 'Geplante Zukunftstage in die Statistik einbeziehen oder nur bereits gelaufene Tage auswerten';
+    statRangeToggle.setAttribute('aria-pressed', 'false');
+    host.appendChild(statRangeToggle);
+  }
+}
+function refreshStatRangeToggle() {
+  if (!statRangeToggle) return;
+  const planned = statRangeMode === 'all';
+  statRangeToggle.setAttribute('aria-pressed', planned);
+  statRangeToggle.innerHTML = `<i data-lucide="${planned ? 'calendar-clock' : 'history'}"></i> ${planned ? 'Geplante Tage einbezogen' : 'Nur gelaufene Tage'}`;
+  icons();
+}
+refreshStatRangeToggle();
+if (statRangeToggle) statRangeToggle.onclick = () => {
+  statRangeMode = statRangeMode === 'all' ? 'today' : 'all';
+  settings.statRangeMode = statRangeMode; save();
+  refreshStatRangeToggle(); renderBars();
+  toast(statRangeMode === 'all' ? 'Statistik: geplante + gelaufene Tage' : 'Statistik: nur bereits gelaufene Tage');
 };
 
 /* ---------- Mitglieder-Profil: GitHub-Heatmap + Verlauf + Zeugnis ---------- */
@@ -1809,6 +1889,17 @@ function renderSettings() {
       <div class="form-row" style="margin-top:10px">
         <button class="btn ghost small" id="sdReset"><i data-lucide="rotate-ccw"></i>Standardzeiten wiederherstellen</button>
       </div>
+    </div>
+    <div class="algo" id="roomEditor" style="margin-top:10px">
+      <div><b>Saniraum-Standort</b> <small class="muted-s">(wird in Dashboard, Export &amp; Lagerbestand verwendet)</small></div>
+      <div class="form-row" style="margin-top:8px;gap:8px">
+        <label>Name <input class="inp" id="roomName" value="${esc(saniRoom()?.name ?? 'Sanitätsraum')}" placeholder="Sanitätsraum" autocomplete="off"></label>
+        <label>Gebäude <input class="inp" id="roomBuilding" value="${esc(saniRoom()?.building ?? 'B')}" maxlength="2" style="max-width:80px" autocomplete="off"></label>
+        <label>Etage <input class="inp" id="roomFloor" value="${esc(saniRoom()?.floor ?? '0')}" inputmode="numeric" style="max-width:70px" autocomplete="off"></label>
+        <label>Raum <input class="inp" id="roomNumber" value="${esc(saniRoom()?.number ?? '14')}" inputmode="numeric" style="max-width:80px" autocomplete="off"></label>
+      </div>
+      <div class="set-row" style="padding-top:10px"><span>Vorschau<small>So erscheint der Raum jetzt</small></span><b id="roomPreviewLabel">${esc(saniRoomLabel())}</b></div>
+      <div class="form-row"><button class="btn ghost small" id="roomReset"><i data-lucide="rotate-ccw"></i>Standard (B014)</button><button class="btn primary small" id="roomSave"><i data-lucide="save"></i>Raum speichern</button></div>
     </div>`;
   $('#dataCard').innerHTML = `<div class="card-head"><h2>Daten &amp; Backup (.sani)</h2></div>
     <div class="set-row"><span>Lokale Datenbank<small id="dbInfo">${dbInfo()}</small></span><span class="status-pill ok">Offline</span></div>
@@ -1873,6 +1964,28 @@ function renderSettings() {
   });
   $$('[data-trainstep]').forEach(b => b.onclick = () => { settings.traineesPerShift = Math.min(2, Math.max(0, (settings.traineesPerShift ?? 2) + +b.dataset.trainstep)); $('#traineesPerShift').textContent = settings.traineesPerShift; save(); });
   const agSel = $('#agDaySel'); if (agSel) agSel.onchange = e => { settings.agWeekday = e.target.value === '' ? null : +e.target.value; save(); renderAgDayCard(); };
+  // Saniraum-Editor (Issue #62): additiv in settings.room gespeichert, alte Dateien bleiben gültig
+  const roomDraft = () => ({ name: ($('#roomName')?.value || '').trim() || 'Sanitätsraum',
+    building: ($('#roomBuilding')?.value || '').trim().toUpperCase() || 'B',
+    floor: String($('#roomFloor')?.value || '').trim().replace(/\D/g, '') || '0',
+    number: String($('#roomNumber')?.value || '').trim().replace(/\D/g, '') || '14' });
+  const roomLabelOf = r => {
+    const num = String(r.floor || '').trim() + String(r.number || '').padStart(2, '0');
+    const room = String(r.building || '').trim().toUpperCase() + '-' + (num || '???');
+    const name = String(r.name || '').trim();
+    return name ? `${name} ${room}` : room;
+  };
+  const roomPreview = () => { const b = $('#roomPreviewLabel'); if (b) b.textContent = roomLabelOf(roomDraft()); };
+  ['#roomName', '#roomBuilding', '#roomFloor', '#roomNumber'].forEach(sel => { const el = $(sel); if (el) el.oninput = roomPreview; });
+  const roomSave = $('#roomSave'); if (roomSave) roomSave.onclick = () => {
+    settings.room = roomDraft(); save();
+    toast(`Saniraum gespeichert: ${saniRoomLabel()}`);
+    renderDashboard();
+  };
+  const roomReset = $('#roomReset'); if (roomReset) roomReset.onclick = () => {
+    settings.room = { ...DEFAULT_SETTINGS.room }; save();
+    renderSettings(); toast('Saniraum auf Standard (B014) zurückgesetzt'); renderDashboard();
+  };
   // Schulzeiten-Editor: Zeiten ändern & speichern
   $$('[data-sd]').forEach(inp => inp.onchange = () => {
     const key = inp.dataset.sd, i = +inp.dataset.idx, f = inp.dataset.field;

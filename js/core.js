@@ -31,6 +31,8 @@ const WD_IDX = { So: 0, Mo: 1, Di: 2, Mi: 3, Do: 4, Fr: 5, Sa: 6 };
 const DEFAULT_LOCATION = 'Sanitätsraum B014';
 const DEFAULT_SHIFT_TIME = '09:30 – 09:50';
 const DEFAULT_SETTINGS = { perShift: 2, fair: true, weekday: true, friMon: true, notify: true, me: 0,
+  // Saniraum (optional, additiv): fehlt das Feld, gilt DEFAULT_LOCATION. Alte Exporte bleiben gültig.
+  room: { name: 'Sanitätsraum', building: 'B', floor: '0', number: '14' },
   // Fairness-Engine: Gewichte des Multi-Faktor-Scores P_i = wF*F + wR*R + wS*S + wK*K + wT*T
   wF: 0.35, wR: 0.25, wS: 0.20, wK: 0.10, wT: 0.10, vkGoal: 15 };
 const QUALI = {
@@ -66,6 +68,17 @@ const LEGACY_DB_KEYS = ['saniteam.v1'];
 
 /* ---------- Raum- & Ortshelfer ---------- */
 const SPECIAL_PLACES = ['Sporthalle', 'Schulhof', 'Mensa', 'Sanitätsraum B014', 'Sekretariat / Verwaltung', 'Pausenhalle / Foyer', 'Bibliothek', 'Außengelände / Sportplatz', 'Sonstiges'];
+
+// Aktueller Saniraum als Text: "Sanitätsraum B014" (bzw. konfigurierter Name).
+function saniRoomLabel() {
+  const r = settings.room;
+  if (!r || typeof r !== 'object') return DEFAULT_LOCATION;
+  const num = String(r.floor || '').trim() + String(r.number || '').padStart(2, '0');
+  const room = String(r.building || '').trim().toUpperCase() + '-' + (num || '???');
+  const name = String(r.name || '').trim();
+  return name ? `${name} ${room}` : room;
+}
+const saniRoom = () => settings.room && typeof settings.room === 'object' ? settings.room : null;
 
 function formatRoom(building, roomNum) {
   const b = String(building || '').trim().toUpperCase();
@@ -333,6 +346,22 @@ function boot() {
 }
 
 /* ---------- Solver-Wrapper ---------- */
+/* Issue #63: Bereits geplante Tage derselben Kalenderwoche (außerhalb des Lösungsraums)
+   müssen als Randbedingung wirken – sonst wird ein Team in einer Woche doppelt gepackt.
+   Gilt automatisch für ALLE Generierungen (auch wenn nur ein Teil der Woche gefüllt wird). */
+function sameWeekContextKeys(from, to) {
+  const fromD = parse(from), toD = parse(to);
+  const ws = weekKey(addDays(fromD, -4)), we = weekKey(addDays(toD, 4));
+  const out = [];
+  Object.keys(plan).forEach(k => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    if (k >= from && k <= to) return;
+    if (!plan[k]?.team?.length) return;
+    const w = weekKey(parse(k));
+    if (w >= ws && w <= we) out.push(k);
+  });
+  return out;
+}
 function solve(y, mo, opts = {}) {
   // Händisch fixierte Tage bleiben immer gesperrt – außer bei „Alles neu planen":
   // Dann dürfen auch markierte Einträge innerhalb des Zeitraums überschrieben werden.
@@ -342,10 +371,14 @@ function solve(y, mo, opts = {}) {
     if (opts.replaceLocked && opts.from && opts.to && k >= opts.from && k <= opts.to) return; // im Zeitraum freigeben
     lockedEntries[k] = e;
   });
-  const r = SS.solveMonth({ year: y, month: mo, members, blocks, plan, settings, today: TODAY, dayModes, sickLeaves,
-    locked: lockedEntries, ...opts });
   const from = opts.from || `${y}-${String(mo + 1).padStart(2, '0')}-01`;
   const to = opts.to || SS.iso(new Date(y, mo + 1, 0));
+  // Wochenkontext immer automatisch ergänzen (explizite contextKeys haben Vorrang)
+  const contextKeys = Array.isArray(opts.contextKeys)
+    ? [...new Set([...opts.contextKeys, ...sameWeekContextKeys(from, to)])]
+    : sameWeekContextKeys(from, to);
+  const r = SS.solveMonth({ year: y, month: mo, members, blocks, plan, settings: opts.settingsOverride ? { ...settings, ...opts.settingsOverride } : settings, today: TODAY, dayModes, sickLeaves,
+    locked: lockedEntries, ...opts, from, to, contextKeys });
   Object.entries(r.plan).forEach(([k, entry]) => {
     if (k >= from && k <= to && (!plan[k] || opts.replaceExisting) && !lockedEntries[k]) plan[k] = entry;
   });
@@ -597,7 +630,7 @@ function planCounts(y, mo) {
 /* ---------- Export-Text ---------- */
 const planRows = (y, mo) => monthDays(y, mo).map(d => ({ d, e: evaluate(d) }));
 function planText(y, mo) {
-  const lines = [`*SaniAlarm · Dienstplan ${MONTHS[mo]} ${y}*`, `${DEFAULT_LOCATION} · 1. große Pause`, ''];
+  const lines = [`*SaniAlarm · Dienstplan ${MONTHS[mo]} ${y}*`, `${saniRoomLabel()} · 1. große Pause`, ''];
   let wk = null;
   planRows(y, mo).forEach(({ d, e }) => {
     if (weekKey(d) !== wk) { if (wk) lines.push(''); lines.push(`_KW ${kw(d)}_`); wk = weekKey(d); }
