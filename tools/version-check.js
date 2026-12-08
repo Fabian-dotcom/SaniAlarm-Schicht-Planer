@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const root = path.join(__dirname, "..");
 const json = JSON.parse(
-  fs.readFileSync(path.join(root, "VERSION.json"), "utf8"),
+  fs.readFileSync(path.join(root, "VERSION.json"), "utf8").replace(/^\uFEFF/, ""),
 );
 const js = require(path.join(root, "js", "version.js"));
 const fields = ["app", "version", "build", "schemaVersion", "channel"];
