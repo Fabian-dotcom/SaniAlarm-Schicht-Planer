@@ -32,6 +32,8 @@ svg.lucide{width:18px;height:18px;stroke-width:1.8;flex-shrink:0}
 .ver-pill{font-size:11px;color:#8b8b85;padding:4px 8px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .me{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:rgba(255,255,255,.06);font-size:14px}
 .me small{display:block;color:#A9A9A3;font-size:12px}
+.me{min-width:0;overflow:hidden}
+.me .mt,.brand-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .main{padding:30px 40px 70px;width:100%;max-width:1680px;margin:0 auto}
 .screen{display:none;animation:fade .25s ease}
 .screen.active{display:block}
@@ -338,8 +340,10 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(2px)}
 }
 @media (max-width:720px){
   .app{grid-template-columns:1fr}
-  .sidebar{position:fixed;top:auto;bottom:0;left:0;right:0;height:68px;flex-direction:row;padding:6px 8px;z-index:50;gap:0}
-  .brand,.db-pill,.ver-pill{display:none}
+  .sidebar{position:fixed;top:auto;bottom:0;left:0;right:0;height:68px;flex-direction:row;padding:6px 8px;z-index:50;gap:0;overflow:hidden}
+  .brand,.db-pill,.ver-pill,.me,.side-foot{display:none}
+  /* Fokus auf aktiven Tab-Navigationseintrag darf den fixierten Bottom-Nav nicht verschieben */
+  .sidebar .nav button{position:relative;flex:1 1 0;min-width:0;overflow:hidden}
   .nav{flex-direction:row;width:100%;justify-content:space-around}
   .nav button{flex-direction:column;gap:2px;font-size:10.5px;padding:6px 10px;border-radius:12px;min-height:44px}
   .nav button span{display:block}

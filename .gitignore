@@ -44,3 +44,8 @@ b*.txt
 /app/build/
 /build/
 .gradle/
+
+# QA-Artefakte (lokale Screenshots/Logs)
+qa-*.mjs
+qa-*.png
+qa/last-run.txt

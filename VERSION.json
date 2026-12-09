@@ -1,7 +1,7 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "build": "2026.12.08",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
@@ -23,6 +23,12 @@
       "version": "4.3.0",
       "epoch": "web-app",
       "note": "Notfall-Wechsellogik zentralisiert und repariert; Versionsanzeige + appVersion in Exporten",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.4.0",
+      "epoch": "web-app",
+      "note": "ui.js in Screens aufgeteilt; Undo-Stack (20 Schritte, Strg+Z); Mobil ohne H-Scroll; kompaktes Dashboard",
       "since": "2026-12"
     }
   ]
