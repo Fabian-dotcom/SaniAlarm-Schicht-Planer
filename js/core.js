@@ -532,13 +532,15 @@ function morningEmergencyCheck(d = TODAY) {
 }
 
 /* ---------- Krankmeldungen (kurzfristige Erkrankung, über Morgen-Notfall-Modul erfasst) ---------- */
+// Ist eine Person an einem Tag explizit als krank gemeldet? (als function hoisted, damit
+// personOutOn/absentMembersIn weiter oben sie nutzen können – vorher TDZ-Fehler)
+function isSickOn(id, d = TODAY) { return !!sickLeaveOn(id, d); }
 // Liefert alle aktiven Krankmeldungen einer Person an einem Tag
 function sickLeaveOn(id, d = TODAY) {
   const k = iso(d);
   return sickLeaves.find(s => s.id === id && s.from <= k && k <= (s.to || s.from)) || null;
 }
-// Ist eine Person an einem Tag explizit als krank gemeldet?
-const isSickOn = (id, d = TODAY) => !!sickLeaveOn(id, d);
+
 // Nächste zukünftige Krankmeldungen einer Person (für Warnungen "in den nächsten Tagen eingeteilt")
 function upcomingSickDays(id, d = TODAY) {
   const k = iso(d);

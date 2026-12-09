@@ -1,8 +1,8 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.4.0",
-  "build": "2026.12.08",
+  "version": "4.4.1",
+  "build": "2026.12.09",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
   "ogVersion": "3.0.0",
@@ -29,6 +29,12 @@
       "version": "4.4.0",
       "epoch": "web-app",
       "note": "ui.js in Screens aufgeteilt; Undo-Stack (20 Schritte, Strg+Z); Mobil ohne H-Scroll; kompaktes Dashboard",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.4.1",
+      "epoch": "web-app",
+      "note": "Fix: isSickOn als Function gehoisted (TDZ-Fehler beim Morgen-Notfall); events.js vor stats.js/settings.js geladen",
       "since": "2026-12"
     }
   ]
