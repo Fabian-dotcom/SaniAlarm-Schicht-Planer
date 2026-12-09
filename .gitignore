@@ -49,6 +49,9 @@ b*.txt
 qa-*.mjs
 qa-*.png
 qa/last-run.txt
+# Lokale Issue-Dumps / Notizen aus dem QA-Ordner
+qa/*.json
+qa/issues.txt
 
 # Node-Abhaengigkeiten (nur lokal)
 node_modules/
