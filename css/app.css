@@ -347,6 +347,22 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(2px)}
   h1{font-size:28px}
   .stats{grid-template-columns:1fr 1fr;gap:10px}
   .stat .val{font-size:30px}
+  /* Mobile Dashboard: kompakter, KPI-Karten zweispaltig und kleiner */
+  .stat{padding:12px}
+  .stat .lbl{font-size:12px}
+  .stat .val{font-size:24px}
+  .stat svg{width:16px;height:16px}
+  .stat .trend{font-size:10px}
+  .dash .card.cal-card{padding:12px}
+  .cal-head{flex-wrap:wrap;gap:8px}
+  .cal-head h2{font-size:16px}
+  .cal-nav{width:100%;justify-content:space-between}
+  .weekdays div{font-size:10.5px}
+  .day{border-radius:10px}
+  .day .dn{font-size:11px}
+  .next{padding:14px}
+  .next h3{font-size:18px}
+  .detail .hd{flex-wrap:wrap;gap:8px}
   .day{min-height:68px;padding:6px}
   .day .who{display:none}
   .bars,#loadBars{grid-template-columns:1fr}
@@ -361,10 +377,41 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(2px)}
   .modal-actions .btn{width:100%}
   .check-grid{grid-template-columns:1fr}
   .inv-counter-grid{grid-template-columns:1fr 1fr}
+  .inv-item{min-width:0;overflow:hidden}
+  .inv-item .lbl{white-space:normal;line-height:1.2;max-height:2.4em;overflow:hidden}
+  .inv-item .acts{min-width:0}
+  .log-grid>*{min-width:0}
+  .protocol-box,.inventory-box{min-width:0;max-width:100%}
+  .check-grid{min-width:0}
   .kpi-grid{grid-template-columns:repeat(3,1fr)}
   .form-row{flex-direction:column;align-items:stretch}
   .place-room-box .room-inputs{grid-template-columns:1fr}
+  /* Mobile: kein horizontales Scrollen auf Standardseiten */
+  .main{max-width:100vw;overflow-x:clip}
+  .page-head{flex-direction:column;align-items:stretch;gap:12px;margin-bottom:16px}
+  .head-actions{gap:8px}
+  .head-actions .btn{flex:1 1 auto;min-width:0}
+  .head-actions .btn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .plan-range{gap:8px;padding:10px 12px;margin:-6px 0 14px}
+  .plan-range label{flex:1 1 100%;justify-content:space-between}
+  .plan-range .inp{flex:1;min-width:0;width:100%}
+  .plan-range .generate-mode .inp{min-width:0;width:100%}
+  .plan-range .muted-s{margin-left:0;flex:1 1 100%}
+  .date-row{gap:6px}
+  .form-row>*{min-width:0;max-width:100%}
+  .inp,select.inp{max-width:100%}
+  .card{padding:14px}
+  .card-head{flex-wrap:wrap;gap:6px}
+  h2{font-size:16px}
+  .modal-card h3{font-size:20px}
+  .set-row{flex-wrap:wrap;gap:8px}
+  .stepper{margin-left:auto}
 }
+/* Tabellen duerfen horizontal scrollen (Ausnahme von der Regel) */
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+/* Verhindert, dass lange Woerter/Zeiten das Layout sprengen */
+.main,.card,.screen{min-width:0}
+.card{overflow-wrap:anywhere}
 /* Issue #66: iOS/Android-Auto-Zoom bei Eingabefeldern verhindern (Schrift >= 16px) */
 @media (max-width:720px), (pointer:coarse){
   input,select,textarea{font-size:16px !important}
@@ -447,3 +494,21 @@ button,input,select,textarea,a{touch-action:manipulation}
 .info-tip svg{width:15px;height:15px;pointer-events:none}
 .info-tip:hover,.info-tip:focus-visible{opacity:1;color:var(--purple)}
 .stat .lbl{display:flex;align-items:center}
+
+/* ---------- Onboarding (Erste-Schritte-Karte auf dem Dashboard) ---------- */
+.onboard{border:1px solid #D8D6CB;background:linear-gradient(180deg,#FFFFFF,#FBFAF3)}
+.onboard-progress{height:6px;border-radius:99px;background:#ECE9DE;overflow:hidden;margin:4px 0 12px}
+.onboard-progress span{display:block;height:100%;background:var(--purple);transition:width .3s}
+.onboard-list{display:flex;flex-direction:column;gap:6px}
+.onboard-step{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);width:100%}
+.onboard-step:hover{background:#F6F4EC}
+.onboard-step .ob-num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--purple);color:#fff;font-size:13px;font-weight:600;flex-shrink:0}
+.onboard-step .ob-num svg{width:15px;height:15px;color:#fff}
+.onboard-step.done{opacity:.62}
+.onboard-step.done .ob-num{background:var(--green)}
+.onboard-step .ob-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.onboard-step .ob-t b{font-size:14.5px;font-weight:500}
+.onboard-step .ob-t small{font-size:12.5px;color:var(--muted);line-height:1.35}
+.onboard-step>svg{color:var(--muted);flex-shrink:0}
+.onboard-foot{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+@media (max-width:720px){.onboard-foot{flex-direction:column}.onboard-foot .btn{width:100%}.onboard-step{cursor:pointer}}

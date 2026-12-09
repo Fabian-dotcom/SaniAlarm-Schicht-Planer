@@ -96,3 +96,75 @@ $$('#nav [data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
 const undoBtnEl = $('#undoBtn');
 if (undoBtnEl) undoBtnEl.onclick = () => { if (window.SaniUndo) window.SaniUndo.trigger(); };
 
+
+/* ---------- Onboarding / Leerzustand (Issue: Onboarding fuer neue Nutzer) ----------
+ * Statt 18 "offener Tage" beim Erststart zeigt das Dashboard eine kurze, klickbare
+ * Checkliste. Der Zustand wird in localStorage gemerkt (bewusst NICHT im Backup,
+ * weil es Geraete-/Nutzer-Zustand ist, kein Vereinsdatum). */
+const ONBOARD_KEY = 'sanialarm.onboarding.v1';
+
+function onboardingState() {
+  try {
+    const raw = localStorage.getItem(ONBOARD_KEY);
+    const s = raw ? JSON.parse(raw) : null;
+    return { dismissed: false, step: 0, ...(s || {}) };
+  } catch (e) { return { dismissed: false, step: 0 }; }
+}
+function saveOnboarding(patch) {
+  const s = { ...onboardingState(), ...patch };
+  try { localStorage.setItem(ONBOARD_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ }
+  return s;
+}
+
+function onboardingSteps() {
+  const hasTeams = teamsList().length > 0;
+  const hasMe = !!m(settings.me);
+  const hasPlan = Object.keys(plan).some(k => k >= iso(TODAY));
+  return [
+    { key: 'me', done: hasMe, title: 'Ich bin … festlegen', hint: 'Wähle unter „Einstellungen“ aus, wer du bist – dann zeigt das Dashboard deine eigenen Dienste.', action: 'settings' },
+    { key: 'members', done: members.length > 0, title: 'Personen anlegen', hint: 'In der Kartei Mitglieder mit Klasse und Qualifikation (Helfer / in Ausbildung / AUSB) anlegen.', action: 'members' },
+    { key: 'teams', done: hasTeams, title: 'Teams bilden', hint: 'Mindestens zwei Personen pro Team; jedes Team sollte eine ausgebildete Person (AUSB) enthalten.', action: 'members' },
+    { key: 'plan', done: hasPlan, title: 'Ersten Dienstplan erzeugen', hint: 'Auf dem Dashboard „Plan generieren“ klicken – Sperrtage und Ferien vorher eintragen.', action: 'generate' },
+    { key: 'room', done: !!(saniRoom() && saniRoom().number), title: 'Saniraum prüfen', hint: 'Gebäude/Etage/Raum unter „Einstellungen“ anpassen, damit Exporte und QR-Infos stimmen.', action: 'settings' }
+  ];
+}
+
+function renderOnboarding() {
+  const host = $('#onboardingCard');
+  if (!host) return;
+  const st = onboardingState();
+  const steps = onboardingSteps();
+  const pending = steps.filter(s => !s.done);
+  // Fertig oder absichtlich geschlossen -> Karte ausblenden
+  if (st.dismissed || !pending.length) { host.innerHTML = ''; host.hidden = true; return; }
+  host.hidden = false;
+  const doneCount = steps.length - pending.length;
+  host.innerHTML = `<div class="card onboard">
+    <div class="card-head"><h2>Erste Schritte</h2><span class="muted-s">${doneCount}/${steps.length} erledigt</span></div>
+    <div class="onboard-progress"><span style="width:${Math.round(doneCount / steps.length * 100)}%"></span></div>
+    <div class="onboard-list">
+      ${steps.map((s, i) => `<button class="onboard-step ${s.done ? 'done' : ''}" data-onboard="${s.action}">
+        <span class="ob-num">${s.done ? '<i data-lucide="check"></i>' : i + 1}</span>
+        <span class="ob-t"><b>${esc(s.title)}</b><small>${esc(s.hint)}</small></span>
+        <i data-lucide="${s.done ? 'check-circle-2' : 'chevron-right'}"></i>
+      </button>`).join('')}
+    </div>
+    <div class="onboard-foot">
+      <button class="btn small ghost" id="onboardSeed"><i data-lucide="sparkles"></i>Beispieldaten laden</button>
+      <button class="btn small ghost" id="onboardSkip"><i data-lucide="x"></i>Ausblenden</button>
+    </div>
+  </div>`;
+  $$('#onboardingCard [data-onboard]').forEach(b => b.onclick = () => {
+    const a = b.dataset.onboard;
+    if (a === 'generate') { go('home'); const g = $('#generate'); if (g) g.click(); return; }
+    go(a);
+    // Zum passenden Editor scrollen
+    const el = a === 'members' ? $('#memTable') : a === 'settings' ? $('#rulesCard') : $('#days');
+    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  $('#onboardSeed').onclick = () => confirmBox('Beispieldaten laden?', 'Es werden Beispielpersonen, Teams und Sperrtage angelegt, damit du die App ausprobieren kannst. Deine echten Daten werden dabei ersetzt.', 'Beispieldaten laden', () => {
+    seed(); saveOnboarding({ dismissed: true }); save(); loadLog(); renderAll(); toast('Beispieldaten geladen');
+  });
+  $('#onboardSkip').onclick = () => { saveOnboarding({ dismissed: true }); renderOnboarding(); toast('Erste-Schritte-Hinweis ausgeblendet'); };
+  icons();
+}

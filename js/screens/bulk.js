@@ -372,7 +372,7 @@ function renderLoad() {
       <div class="track"><div class="fill" style="width:${c / max * 100}%;background:${c === max && max > 2 ? 'var(--orange)' : 'var(--purple)'}"></div></div></div>`; }).join('')
     : '<p class="muted">Noch kein Plan für diesen Monat.</p>';
 }
-function renderDashboard() { syncGenerateRange(); renderHeader(); renderStats(); renderNext(); renderCal(); renderDetail(); renderBlockList(); renderLoad(); renderAgDayCard(); icons(); }
+function renderDashboard() { syncGenerateRange(); renderHeader(); renderStats(); renderNext(); renderCal(); renderDetail(); renderBlockList(); renderLoad(); renderAgDayCard(); if (typeof renderOnboarding === 'function') renderOnboarding(); icons(); }
 
 function syncGenerateRange() {
   const from = $('#generateFrom'), to = $('#generateTo');
