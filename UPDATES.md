@@ -1,0 +1,155 @@
+# SaniAlarm – Update-Historie
+
+Diese Datei dokumentiert die Entwicklung von SaniAlarm vom ersten Commit bis heute.
+Sie wird mit jedem Release fortgeführt: **jeder Eintrag bekommt seine Versionsnummer**
+und die zugehörigen Commits. Neue Einträge kommen nach unten (chronologisch).
+
+Versionsschema (siehe `VERSION.json` und `js/version.js`):
+
+```
+MAJOR.MINOR.PATCH
+MAJOR  = Technologie-Epoche     3 = Android-App (Kotlin), 4 = Web-App (PWA)
+MINOR  = abgeschlossenes Funktionspaket / Issue
+PATCH  = Fehlerbehebung oder kleine Anpassung
+```
+
+Die Zeitspanne 2026-11-11 → 2026-12-09 enthält zwei Epochen:
+die native Android-App (3.x) und die Web-App (4.x).
+
+---
+
+## Epoche 1 – Android-App (Kotlin / Jetpack Compose)
+
+### v3.0.0 · 2026-11-09 – Erste native App
+
+- Monatlicher Dienstplan (4 Wochen × 5 Wochentage), Teams aus 2–3 Personen + Springer.
+- Backtracking-Solver, Krankmeldungen (optional tagesgenau), Vertretungsvorschläge,
+  Schichttausch mit Regelprüfung, feste Vorbelegungen.
+- Personen-Kartei (Klasse, Ausbildung, Partnerwunsch), Team-Ableitung,
+  Offline-Beitritt per QR-Code (AES-256-GCM, ohne Server).
+- Ausbildungs-Regel (mind. 1 ausgebildete Person pro Team), Statistik mit
+  Belastungsindex, Teilen als Text/PDF, `.saniteam`-Export/Import.
+- Commits: frühste Planungs-Features (Plan-Generator, Vorbelegungen, Regeln).
+
+### v3.1.0 · 2026-11-09 – Komfort & Planungsqualität
+
+- Statistik-Vorschau (Top 3 nach Belastungsindex), Monatsnavigation im Plan-Tab.
+- PersonKachel mit AUSB-Badge und Team-Zugehörigkeit.
+- Vorbelegungen werden vor der Planung validiert (konkrete Konfliktmeldungen).
+- Tägliche automatische Backups der `.saniteam` (max. 10, Wiederherstellen).
+- Plan-Archiv: alter Plan wird automatisch als Historie gesichert.
+- Zentraler Kalender-Tab mit Schulterminen und Engpass-Heatmap.
+- Ausbildungsdauer präzise im Belastungsindex (Staffelung 1.0–1.3).
+- Lokale Benachrichtigung 24 h vor dem eigenen Dienst.
+- Schicht-Tauschbörse, wiederkehrende Vorbelegungen, mehrere Gruppen,
+  direkte PDF-Datei im Share-Sheet.
+- Commits: `bccdb1a`, `f080a72`, `2786d4d`, `28ff2b9`, `da59247`, `5e5ad59`,
+  `d1c660e`, `d1a6b11`, `3bc4fe9`, `9c170c1`, `a2fb477`, `d27f5a2`, `076883d`.
+
+### v3.2.0 · 2026-11-09 – Erklärbare Planung & Design
+
+- Schulische Belastung (Termine der nächsten 2 Monate) in der Statistik.
+- „Erklärbare Planung": Begründung für gelockerte Regeln, Verteilungsbilanz.
+- Design-System (Outfit-Typo, Farben, Bottom-Navigation, Profil-Startseite).
+- Performance-Fix der Plan-Generierung, Klassenarbeiten als harte Regel.
+- Teilplanung mit Konfliktgründen, Kennzahlen-Engine (10 Kennzahlen).
+- Commits: `be264f3`, `1a800cb`, `c9a8d02`, `cdf70a4`, `65a702c`, `999f97a`.
+
+### v3.3.0 · 2026-11-09 – UI-Richtlinie & Fairness-Garantien
+
+- Statistik-Tab mit Progressive Disclosure, Personen-Karten mit Vertrauens-Badge.
+- Aufklappbare Admin-Formulare, Erklärtexte an Info-Icons.
+- Fairness-Block-Check über den Plan (statt Suchindex).
+- Commits: `469f509`.
+
+### v3.4.0 · 2026-11-11 – Sperrdaten, Einsätze, Ferien
+
+- Team-Sperrdaten (z. B. Kalenderfahrt) mit Editor und Begründung.
+- Einsatzereignisse (Datum, Uhrzeit, Ort, Teilnahme) und Einsatzquote.
+- Verfügbarkeits-Heatmap als dritter Kalender-Modus.
+- Ferien/Feiertage automatisch dienstfrei; Verlaufskurven 4/12/26 Wochen.
+- Commits: `b9f785b`, `8af23cb`, `90f3655`.
+
+---
+
+## Epoche 2 – Web-App (HTML/CSS/JS, PWA)
+
+> Ab hier wurde die App als reine Browser-Anwendung weiterentwickelt:
+> kein Build nötig, Offline-fähig über Service-Worker, Daten im `localStorage`.
+
+### v4.0.0 · 2026-11-11 – Umstieg auf Web-App
+
+- Desktop-Webapp mit den Tabs Dashboard, Kartei, Einsatz-Log, Statistik,
+  Einstellungen; `.saniteam`-Schema bleibt kompatibel.
+- Beitritt-Portal modernisiert, Stufe/Klasse-Dropdowns, Sperrtage-Modal.
+- Kategorie „Generell verhindert" (wiederkehrende Wochentags-Sperren).
+- Team-Schichten nachtragen, Fairness-Engine, GitHub-Heatmap-Profil.
+- Commits: `745961d`, `b38e636`, `4e9bcc9`, `32d5962`, `6bd2151`,
+  `4b41328`, `6b64889`, `6748f4c`, `ff16ffb`, `5788a36`.
+
+### v4.1.0 · 2026-11-12/13 – Crew-Historie, Mentoring, Plan-Schutz
+
+- Einsatz-Crew-Historie, Rollen-Mentoring, Plan-Schutz, AG-Tag, Rangliste.
+- Statistik für alle, editierbare Schulzeiten, Trainee-Duo-Präferenz.
+- Trainees werden persistiert, generierte Pläne geschützt.
+- Warnungen in der Vorschau werden erklärt; wählbare Tage zum Neu-Generieren.
+- Commits: `3191799`, `6fda3f5`, `8886a25`, `fe757fe`, `2ed3aef`.
+
+### v4.2.0 · 2026-11-14/16 – Planungs-Solver & Massenbearbeitung
+
+- Tages-Kandidaten respektieren Wochen- und Monats-Fairness.
+- Massenbearbeitung: mehrere Kalendertage wählen, leeren, voll belegen.
+- Wunschpartner für Azubis (lockere Präferenz), Ausbilder-Team-Präferenz,
+  faire Azubi-Rotation nach Statistik.
+- Vorschau vor Massenbelegung, Tag-Tausch mit Regelwarnung.
+- Statistik-Toggle „Azubis einbeziehen".
+- Commits: `a595825`, `b604727`, `52a0b87`, `8973437`, `e3d3cfe`,
+  `c9f84ed`, `f6c1608`, `0ee3731`, `8144507`, `a438e84`.
+
+### v4.2.1 · 2026-12-08 – Notfall-Tausch + Trainee-Duo kombiniert
+
+- Merge-Konflikt in `solver.js`/`ui.js`/`core.js` aufgelöst: Notfall-Tausch
+  und Krankmodul bleiben zusammen mit den Trainee-Duo-Regeln erhalten.
+- Commits: `e835bfd`, `0f0199a`.
+
+### v4.3.0 · 2026-12-09 – Saniraum, Statistik-Umschalter, Mobil-Fixe
+
+- Saniraum-Standort in den Einstellungen bearbeitbar (abwärtskompatibel gespeichert).
+- Statistik: Umschalter geplante vs. tatsächlich gelaufene Tage.
+- Mobil: Zoom-Sperre beim Tab-Wechsel, Touch-Optimierung.
+- Robustheit: 404 beseitigt, Offline-Cache gehärtet, Render-Fehler isoliert.
+- Versionierung eingeführt (`VERSION.json`, `js/version.js`, Versionsanzeige).
+- Notfall-Wechsellogik zentralisiert und repariert.
+- Commits: `a00382e`, `a24ccd8`, `85539c9`, `5ba8499`, `1b3b879`.
+
+### v4.4.0 · 2026-12-09 – Architektur & Bedienung
+
+- `ui.js` (Monolith) in 9 Screen-Module aufgeteilt (`js/screens/*`),
+  doppelter `bulkFillDays` entfernt.
+- Undo-Stack über mehrere Schritte (20 Schritte, Strg+Z).
+- Mobil ohne horizontales Scrollen bei Standardinhalten (Tabellen ausgenommen).
+- Kompaktes Dashboard für kleine Bildschirme.
+- QA-Skripte (`qa/*.cjs`) nach `tests/protocol/` konsolidiert.
+- Commits: `870b4b2`, `7c7d553`, `f534c65`, `5b293a6`, `79a132b`.
+
+### v4.4.1 · 2026-12-09 – Hotfix
+
+- `isSickOn` als Function gehoisted (TDZ-Fehler beim Morgen-Notfall behoben).
+- `events.js` wird vor `stats.js`/`settings.js` geladen.
+- `node_modules` aus dem Repo entfernt und dauerhaft ignoriert.
+- Commits: `8c67ea8`, `3d39f95`, `7952e51`, `28be8d0`.
+
+### v4.4.2 · 2026-12-09 – Dokumentation
+
+- README vollständig überarbeitet (Web-App-Stand, Architektur, Tests).
+- Neue Update-Historie `UPDATES.md` (diese Datei, wird ab jetzt fortgeführt).
+- Commits: siehe `git log` (Doku-Commit).
+
+---
+
+## Pflege-Regel
+
+1. Jede abgeschlossene Änderung erhöht die Version (Funktion → MINOR, Fix → PATCH).
+2. **Beide** Stellen aktualisieren: `VERSION.json` **und** `js/version.js`.
+3. Hier einen neuen Eintrag mit Version, Datum, Stichpunkten und Commit-Hashes ergänzen.
+4. `CHANGELOG.md` bleibt die kurze „was ist neu"-Liste – `UPDATES.md` ist die volle Geschichte.
