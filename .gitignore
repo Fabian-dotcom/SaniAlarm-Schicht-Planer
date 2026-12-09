@@ -50,4 +50,6 @@ qa-*.mjs
 qa-*.png
 qa/last-run.txt
 
-# Node-Abhaengigkeiten (nur lokal) /node_modules/
+# Node-Abhaengigkeiten (nur lokal)
+node_modules/
+/qa/*.ps1
