@@ -31,6 +31,7 @@ data class PlanEintrag(
     val mitglieder: List<String>,
     val vorbelegt: Boolean,
     val gesperrt: Boolean = false,     // kein Dienst an diesem Tag (z.B. schulfrei)
+    val sperrGrund: String? = null,    // Begruendung fuer gesperrten Tag (#39)
     val vertretungHinweis: String? = null,
 ) {
     /** Convenience: true wenn dieser Slot einen Dienst hat. */
@@ -475,7 +476,7 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
     private fun geplanteEinsaetze(person: String): Int =
         state.plan.count { person in it.mitglieder }
 
-    fun toggleGesperrterTag(woche: Int, tag: String) {
+    fun toggleGesperrterTag(woche: Int, tag: String, grund: String = "") {
         val idx = tagIndex(woche, tag)
         val neue = state.gesperrteTage.toMutableSet()
         if (!neue.add(idx)) neue.remove(idx)
@@ -483,10 +484,21 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
         val neueVorbelegungen = if (idx in neue)
             state.vorbelegungen.filterKeys { it.first != woche || it.second != tag }
         else state.vorbelegungen
-        state = state.copy(gesperrteTage = neue, vorbelegungen = neueVorbelegungen)
+        // Begruendung mitschreiben (#39) — beim Entfernen loeschen
+        val neueGruende = state.datei.einstellung.gesperrteTageGruende.toMutableMap()
+        if (idx in neue) { if (grund.isNotBlank()) neueGruende[idx] = grund else neueGruende.remove(idx) }
+        else neueGruende.remove(idx)
+        state = state.copy(
+            gesperrteTage = neue,
+            vorbelegungen = neueVorbelegungen,
+            datei = state.datei.copy(einstellung = state.datei.einstellung.copy(gesperrteTageGruende = neueGruende)),
+        )
         // Persistieren in .saniteam (#39)
-        updateDatei { d -> d.copy(einstellung = d.einstellung.copy(gesperrteTage = neue)) }
+        saniteamSpeicherOrt?.speichern(state.datei)
     }
+
+    fun grundFuerGesperrtenTag(woche: Int, tag: String): String =
+        state.datei.einstellung.gesperrteTageGruende[tagIndex(woche, tag)] ?: ""
 
     fun fuegeVorbelegungHinzu(woche: Int, tag: String, paar: String, springer: String?) {
         if (state.vorbelegungen.containsKey(woche to tag)) return
@@ -598,9 +610,12 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
             val aufstellung = verarbeiteAufstellung(state.config, state.kranke, state.abwesenheiten)
             // #53: Klassenarbeiten als harte Regel in die Planung
             val kaLookup = klassenArbeitLookup()
+            val tsLookup = teamSperrdatenLookup()
+            // #28: Ferien/Feiertage automatisch als gesperrte Tage
+            val gesperrtMitFerien = state.gesperrteTage + ferienFeiertagTage()
             val res = generiereDienstplan(
                 state.config, aufstellung, state.abwesenheiten,
-                effektiveVorbelegungen, state.gesperrteTage, kaLookup
+                effektiveVorbelegungen, gesperrtMitFerien, kaLookup, tsLookup
             ) { schritt ->
                 fortlaufend = schritt
             }
@@ -634,18 +649,31 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
             }
         }
 
+        val ferien = ferienFeiertagTage()
         val eintraege = Wochen.alle.flatMap { w ->
             Wochentage.dienst.map { t ->
                 val idx = tagIndex(w, t)
                 if (idx in state.gesperrteTage) {
-                    // Gesperrter Tag (z.B. schulfrei): kein Dienst
-                    PlanEintrag(w, t, null, null, emptyList(), false, gesperrt = true)
+                    // Gesperrter Tag (z.B. schulfrei): kein Dienst, mit Begruendung
+                    PlanEintrag(w, t, null, null, emptyList(), false, gesperrt = true,
+                        sperrGrund = state.datei.einstellung.gesperrteTageGruende[idx])
+                } else if (idx in ferien) {
+                    // #28: Ferien/Feiertag automatisch dienstfrei
+                    val typ = if (state.datei.schultermine.any {
+                            it.typ == "Ferien" && it.datum == (datumFuer(w, t)?.toString() ?: "")
+                        }) "Ferien" else "Feiertag"
+                    PlanEintrag(w, t, null, null, emptyList(), false, gesperrt = true, sperrGrund = typ)
                 } else {
-                    val d = plan.getValue(w to t)
-                    val mitglieder = (aufstellung.aktivePaare[d.paar]
-                        ?: state.config.teams[d.paar].orEmpty()) + listOfNotNull(d.springer)
-                    PlanEintrag(w, t, d.paar, d.springer, mitglieder,
-                        (w to t) in state.vorbelegungen || (w to t) in patternVorbelegungen)
+                    val d = plan[w to t]
+                    if (d == null) {
+                        // Teilplan (#40): offener Tag ohne Besetzung — nicht crashen
+                        PlanEintrag(w, t, null, null, emptyList(), false)
+                    } else {
+                        val mitglieder = (aufstellung.aktivePaare[d.paar]
+                            ?: state.config.teams[d.paar].orEmpty()) + listOfNotNull(d.springer)
+                        PlanEintrag(w, t, d.paar, d.springer, mitglieder,
+                            (w to t) in state.vorbelegungen || (w to t) in patternVorbelegungen)
+                    }
                 }
             }
         }
@@ -696,6 +724,34 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
     }
 
     fun gespeichertePlaene(): List<GespeicherterPlan> = state.datei.gespeichertePlaene.sortedByDescending { it.monat }
+
+    // ------------------------------------------------------------------
+    // EINSATZEREIGNISSE (#43): Alarme mit Ort/Uhrzeit und tatsaechlicher Teilnahme
+    // ------------------------------------------------------------------
+
+    fun einsatzereignisse(): List<com.fabian.sanialarmplaner.data.Einsatzereignis> =
+        state.datei.einsatzereignisse.sortedByDescending { it.datum }
+
+    fun fuegeEinsatzereignisHinzu(e: com.fabian.sanialarmplaner.data.Einsatzereignis) {
+        updateDatei { d -> d.copy(einsatzereignisse = d.einsatzereignisse + e) }
+    }
+
+    fun loescheEinsatzereignis(e: com.fabian.sanialarmplaner.data.Einsatzereignis) {
+        updateDatei { d -> d.copy(einsatzereignisse = d.einsatzereignisse - e) }
+    }
+
+    /** Einsatzquote pro Person: tatsaechliche Teilnahmen / dokumentierte Einteilungen. */
+    fun einsatzQuoten(): Map<String, Double> {
+        val dokumentiert = mutableMapOf<String, Int>()
+        val teilgenommen = mutableMapOf<String, Int>()
+        for (e in state.datei.einsatzereignisse) {
+            for (p in e.eingeteilt) dokumentiert[p] = (dokumentiert[p] ?: 0) + 1
+            for (p in e.teilgenommen) teilgenommen[p] = (teilgenommen[p] ?: 0) + 1
+        }
+        return dokumentiert.mapValues { (p, d) ->
+            if (d > 0) (teilgenommen[p] ?: 0).toDouble() / d else 0.0
+        }
+    }
 
     private var offeneTageGruende: List<String> = emptyList()
 
@@ -776,7 +832,11 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
             for (t in Wochentage.dienst) {
                 val e = state.plan.firstOrNull { it.woche == w && it.tag == t } ?: continue
                 val marker = buildString {
-                    if (e.gesperrt) append(" [KEIN DIENST]")
+                    if (e.gesperrt) {
+                        append(" [KEIN DIENST]")
+                        val grund = grundFuerGesperrtenTag(e.woche, e.tag)
+                        if (grund.isNotBlank()) append(" ($grund)")
+                    }
                     if (e.vorbelegt) append(" [VORBELEGT]")
                     e.vertretungHinweis?.let { append(" [VERTRETUNG: $it]") }
                 }
@@ -852,6 +912,23 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
     }
 
     /** Lookup: Tag-Index -> Personen, die an dem Tag eine Klassenarbeit haben (#53). */
+    /**
+     * #28: Ferien/Feiertage werden AUTOMATISCH als gesperrte Tage in die Planung
+     * uebernommen — jeder Schultermin vom Typ "Ferien" oder "Feiertag" sperrt
+     * seinen Planungstag komplett.
+     */
+    private fun ferienFeiertagTage(): Set<Int> {
+        val tage = mutableSetOf<Int>()
+        for (t in state.datei.schultermine) {
+            if (t.typ != "Ferien" && t.typ != "Feiertag") continue
+            val datum = try { LocalDate.parse(t.datum) } catch (_: Exception) { continue }
+            val woche = kalenderWocheFuer(datum) ?: continue
+            val tag = Wochentage.dienst.firstOrNull { datumFuer(woche, it) == datum } ?: continue
+            tage.add(tagIndex(woche, tag))
+        }
+        return tage
+    }
+
     private fun klassenArbeitLookup(): KlassenArbeitLookup {
         val map = mutableMapOf<Int, MutableSet<String>>()
         val personen = state.datei.personen
@@ -862,14 +939,69 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
             val woche = kalenderWocheFuer(datum) ?: continue
             val tag = Wochentage.dienst.firstOrNull { datumFuer(woche, it) == datum } ?: continue
             val idx = tagIndex(woche, tag)
-            val betroffene = (t.personNamen.toSet() + personen
-                .filter { it.klasse in t.klassen }.map { it.vollerName() }).toMutableSet()
+            val betroffene = (t.personNamen.toSet() +
+                // Klassen-Match: Termin-Klassen wie "10b" matchen Person (stufe+klasse)
+                personen.filter { p ->
+                    t.klassen.any { k -> k == "${p.stufe}${p.klasse}" || k == p.klasse }
+                }.map { it.vollerName() } +
+                // Stufen-Match (#51-Fix): Termin-Stufen wie "Q1" matchen alle der Stufe
+                personen.filter { p -> p.stufe in t.stufen }.map { it.vollerName() }
+            ).toMutableSet()
             map.getOrPut(idx) { mutableSetOf() }.addAll(betroffene)
         }
         return object : KlassenArbeitLookup {
             override fun betroffene(tagIdx: Int): Set<String> = map[tagIdx].orEmpty()
+            override fun betroffeneVortag(tagIdx: Int): Set<String> = map.getOrDefault(tagIdx + 1, emptySet())
         }
     }
+
+    /**
+     * Lookup: Tag-Index -> Teams, die an diesem Datum gesperrt sind (#Wunsch:
+     * bestimmte Gruppen an besonderen Tagen nicht eintragen). Betroffene Teams
+     * via Teamnamen ODER ueber betroffene Personen im Team.
+     */
+    private fun teamSperrdatenLookup(): TeamSperrdatenLookup {
+        val planTage = Wochen.alle.flatMap { w ->
+            Wochentage.dienst.mapNotNull { t ->
+                val d = datumFuer(w, t) ?: return@mapNotNull null
+                tagIndex(w, t) to d.toString()
+            }
+        }.toMap()   // tagIdx -> ISO-Datum
+        val personen = state.datei.personen
+
+        val teamsPerTag = mutableMapOf<Int, MutableSet<String>>()
+        val gruendePerTag = mutableMapOf<Int, String>()
+        for (s in state.datei.teamSperrdaten) {
+            val tagIdx = planTage.entries.firstOrNull { it.value == s.datum }?.key ?: continue
+            val set = teamsPerTag.getOrPut(tagIdx) { mutableSetOf() }
+            set.addAll(s.teamNamen)
+            // Teams, in denen eine betroffene Person sitzt
+            for (p in s.personNamen) {
+                state.config.teams.forEach { (team, mitglieder) ->
+                    if (p in mitglieder) set.add(team)
+                }
+            }
+            if (s.grund.isNotBlank()) {
+                gruendePerTag[tagIdx] = listOfNotNull(
+                    gruendePerTag[tagIdx], s.grund
+                ).filter { it.isNotBlank() }.joinToString("; ")
+            }
+        }
+        return object : TeamSperrdatenLookup {
+            override fun gesperrteTeams(tagIdx: Int): Set<String> = teamsPerTag[tagIdx].orEmpty()
+            override fun grundFuer(tagIdx: Int): String = gruendePerTag[tagIdx] ?: ""
+        }
+    }
+
+    fun fuegeTeamSperrdatumHinzu(t: com.fabian.sanialarmplaner.data.TeamSperrdatum) {
+        updateDatei { d -> d.copy(teamSperrdaten = d.teamSperrdaten + t) }
+    }
+
+    fun loescheTeamSperrdatum(t: com.fabian.sanialarmplaner.data.TeamSperrdatum) {
+        updateDatei { d -> d.copy(teamSperrdaten = d.teamSperrdaten - t) }
+    }
+
+    fun teamSperrdatenListe() = state.datei.teamSperrdaten.sortedBy { it.datum }
 
     /** Kalenderwoche (1-4) des Planungsmonats, in der ein Datum liegt; null wenn ausserhalb. */
     private fun kalenderWocheFuer(datum: LocalDate): Int? {
@@ -899,6 +1031,27 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
 
     fun tagesAnalyse(von: LocalDate, bis: LocalDate, klassenFilter: Set<String> = emptySet()) =
         KalenderAnalyse.betroffeneProTag(state.datei, von, bis, klassenFilter)
+
+    /**
+     * Verfuegbare Personen pro Datum (#55): aktive Personen minus Schultermin-
+     * Betroffene minus Krankmeldungen — Basis fuer die Verfuegbarkeits-Heatmap.
+     */
+    fun verfuegbarkeitProTag(von: LocalDate, bis: LocalDate): Map<LocalDate, Int> {
+        val aktiv = state.datei.personen.filter { it.aktiv }.map { it.vollerName() }.toSet()
+        val analyse = KalenderAnalyse.betroffeneProTag(state.datei, von, bis)
+        val resultat = mutableMapOf<LocalDate, Int>()
+        var d = von
+        while (!d.isAfter(bis)) {
+            val bloqueert = analyse[d]?.betroffenePersonen?.toSet() ?: emptySet()
+            val krankHeute = state.kranke.count { k ->
+                // ganztags krank zaehlt an jedem Wochentag
+                k in aktiv
+            }
+            resultat[d] = (aktiv.size - bloqueert.size - krankHeute).coerceAtLeast(0)
+            d = d.plusDays(1)
+        }
+        return resultat
+    }
 
     fun klassenListe(): List<String> =
         state.datei.personen.map { it.klasse }.filter { it.isNotBlank() }.distinct().sorted()
@@ -964,7 +1117,26 @@ class PlanerViewModel(private val store: ConfigStore, private val saniteamStore:
             }
             name to tage
         }
-        return com.fabian.sanialarmplaner.logic.KennzahlenEngine.berechne(state.datei, planMitglieder, verfuegbar)
+        return com.fabian.sanialarmplaner.logic.KennzahlenEngine.berechne(
+            state.datei, planMitglieder, verfuegbar, einsatzQuoten()
+        )
+    }
+
+    /** Verlauf 4/12/26 Wochen (#44): Belastungsindex je Zeitfenster. */
+    fun kennzahlenVerlauf(): Map<Int, Map<String, Double>> {
+        val proPerson = mutableMapOf<String, MutableList<String>>()
+        for (h in state.datei.historie) {
+            for (p in h.personNamen) proPerson.getOrPut(p) { mutableListOf() }.add(h.datum)
+        }
+        for (e in state.plan) {
+            if (!e.hatDienst) continue
+            val datum = datumFuer(e.woche, e.tag)?.toString() ?: continue
+            for (m in e.mitglieder) proPerson.getOrPut(m) { mutableListOf() }.add(datum)
+        }
+        val aktiv = state.datei.personen.filter { it.aktiv }.map { it.vollerName() }
+        return com.fabian.sanialarmplaner.logic.KennzahlenEngine.verlauf(
+            state.datei, proPerson, aktiv
+        )
     }
 
     fun statistik(): List<PersonenStatistik> {

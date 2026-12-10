@@ -13,19 +13,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.fabian.sanialarmplaner.data.Schultermin
 import com.fabian.sanialarmplaner.logic.KalenderAnalyse
+import com.fabian.sanialarmplaner.ui.theme.ConflictRed
+import com.fabian.sanialarmplaner.ui.theme.PendingOrange
 import com.fabian.sanialarmplaner.viewmodel.PlanerViewModel
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-// ==============================================================================
-// KALENDER-TAB: Monatsansicht mit Schulterminen, Heatmap und Engpaessen (#53-55)
-// ==============================================================================
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun KalenderTab(vm: PlanerViewModel) {
     var monat by remember { mutableStateOf(YearMonth.now()) }
-    var modus by remember { mutableStateOf(0) }   // 0=Termine, 1=Heatmap
+    var modus by remember { mutableStateOf(0) }   // 0=Termine, 1=Schul-Heatmap, 2=Verfuegbarkeit
     var klassenFilter by remember { mutableStateOf(setOf<String>()) }
     var neuerTermin by remember { mutableStateOf(false) }
     val alleKlassen = vm.klassenListe()
@@ -33,7 +32,7 @@ fun KalenderTab(vm: PlanerViewModel) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp, horizontal = 12.dp)
     ) {
-        // Monat waehlen
+        // Monatsnavigation
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -48,10 +47,10 @@ fun KalenderTab(vm: PlanerViewModel) {
             IconButton(onClick = { monat = monat.plusMonths(1) }) { Text("›") }
         }
 
-        // Modus + Klasse filtern
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = modus == 0, onClick = { modus = 0 }, label = { Text("Termine") })
-            FilterChip(selected = modus == 1, onClick = { modus = 1 }, label = { Text("Heatmap") })
+            FilterChip(selected = modus == 1, onClick = { modus = 1 }, label = { Text("Schul-Heatmap") })
+            FilterChip(selected = modus == 2, onClick = { modus = 2 }, label = { Text("Verfügbarkeit") })
         }
         if (alleKlassen.isNotEmpty()) {
             Text("Klassen-Filter (leer = alle):", style = MaterialTheme.typography.bodySmall)
@@ -72,9 +71,11 @@ fun KalenderTab(vm: PlanerViewModel) {
         val von = monat.atDay(1)
         val bis = monat.atEndOfMonth()
         val analyse = vm.tagesAnalyse(von, bis, klassenFilter)
+        // #55: Verfuegbarkeit fuer Modus 2
+        val verfuegbarkeit = if (modus == 2) vm.verfuegbarkeitProTag(von, bis) else emptyMap()
 
-        // Monatsraster
-        Card(Modifier.fillMaxWidth()) {
+        // Monatsraster mit abgerundeten Ecken
+        Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
             Column(Modifier.padding(8.dp)) {
                 Row {
                     listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So").forEach {
@@ -82,49 +83,59 @@ fun KalenderTab(vm: PlanerViewModel) {
                     }
                 }
                 var cursor = von
-                // erste Zeile auffuellen
-                val vorLeer = (cursor.dayOfWeek.value + 6) % 7   // Mo=0
-                Row {
-                    repeat(vorLeer) { Box(Modifier.weight(1f).heightIn(min = 44.dp)) }
-                    while ((vorLeer + (cursor.dayOfMonth - 1)) % 7 != 0 && cursor <= bis) {
-                        TagesZelle(cursor, analyse[cursor], modus, Modifier.weight(1f))
-                        cursor = cursor.plusDays(1)
-                    }
-                    // Rest auffuellen
-                    while ((vorLeer + monat.lengthOfMonth() + (7 - (vorLeer + monat.lengthOfMonth()) % 7) % 7) % 7 != 0) break
-                    val rest = (7 - ((vorLeer + monat.lengthOfMonth()) % 7)) % 7
-                    repeat(rest) { Box(Modifier.weight(1f).heightIn(min = 44.dp)) }
-                }
-                while (cursor <= bis) {
+                val startOffset = (von.dayOfWeek.value + 6) % 7
+                var firstRow = true
+                while (cursor <= bis || (firstRow && cursor.dayOfWeek.value != 1)) {
                     Row {
                         var inZeile = 0
+                        if (firstRow) {
+                            repeat(startOffset) { Box(Modifier.weight(1f).heightIn(min = 44.dp)); inZeile++ }
+                            firstRow = false
+                        }
                         while (inZeile < 7 && cursor <= bis) {
-                            TagesZelle(cursor, analyse[cursor], modus, Modifier.weight(1f))
+                            TagesZelle(cursor, analyse[cursor], modus, Modifier.weight(1f),
+                                verfuegbarkeit[cursor], vm.state.datei.personen.count { it.aktiv })
                             cursor = cursor.plusDays(1)
                             inZeile++
                         }
                         repeat(7 - inZeile) { Box(Modifier.weight(1f).heightIn(min = 44.dp)) }
                     }
+                    if (cursor > bis && !firstRow) break
                 }
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // Engpaesse (#53)
+        // Engpässe & Konflikt-Banner (angelehnt an das Design-Mockup mit Badges)
         val probleme = KalenderAnalyse.problemTage(vm.state.datei, analyse)
         if (probleme.isNotEmpty()) {
             Text("Planungs-Engpässe", style = MaterialTheme.typography.titleMedium)
             Text(
-                "An diesen Tagen fehlen viele Personen (Klassenarbeiten o.ä.) — plant keine Dienste oder mehr Springer ein.",
+                "An diesen Tagen fehlen Personen wegen Klassenarbeiten:",
                 style = MaterialTheme.typography.bodySmall
             )
+            Spacer(Modifier.height(4.dp))
             probleme.forEach { d ->
                 val a = analyse[d] ?: return@forEach
-                Text(
-                    "• ${d.format(fmt)}: ${a.betroffenePersonen.size} Person(en) betroffen — ${a.termine.joinToString { it.titel }}",
-                    color = if (a.engpassStufe == 2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
+                Card(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(Modifier.padding(8.dp)) {
+                        Text(d.format(fmt), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Nicht vollständig besetzt (1 von 2 Plätzen)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SaniBadge("${a.betroffenePersonen.size} KLASSENARBEITEN", ConflictRed)
+                            SaniBadge("1 WARNING", PendingOrange)
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -138,7 +149,7 @@ fun KalenderTab(vm: PlanerViewModel) {
             Text("Keine Termine eingetragen.", style = MaterialTheme.typography.bodySmall)
         }
         monatTermine.forEach { t ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            Card(Modifier.fillMaxWidth().padding(vertical = 2.dp), shape = MaterialTheme.shapes.small) {
                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${t.datum}: ${t.titel}" + (if (t.klassen.isNotEmpty()) " (${t.klassen.joinToString()})" else ""))
@@ -149,7 +160,11 @@ fun KalenderTab(vm: PlanerViewModel) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        Button(onClick = { neuerTermin = true }, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = { neuerTermin = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge
+        ) {
             Text("+ Termin hinzufügen")
         }
         Spacer(Modifier.height(60.dp))
@@ -168,13 +183,26 @@ fun TagesZelle(
     analyse: com.fabian.sanialarmplaner.logic.TagesAnalyse?,
     modus: Int,
     modifier: Modifier = Modifier,
+    verfuegbare: Int? = null,
+    verfuegbarGesamt: Int = 0,
 ) {
     val bg = when {
         analyse == null -> Color.Transparent
         modus == 1 -> when (analyse.engpassStufe) {
-            2 -> Color(0xFFB3261E).copy(alpha = 0.35f)   // kritisch (rot)
-            1 -> Color(0xFFFFB300).copy(alpha = 0.35f)   // Engpass (gelb)
-            else -> Color(0xFF34C759).copy(alpha = 0.25f) // ok (gruen)
+            2 -> ConflictRed.copy(alpha = 0.35f)
+            1 -> PendingOrange.copy(alpha = 0.35f)
+            else -> Color(0xFF34C759).copy(alpha = 0.25f)
+        }
+        modus == 2 -> {
+            // #55: Verfuegbare Personen relativ zur Gruppenhoehe
+            val gesamt = verfuegbarGesamt
+            val ratio = if (gesamt > 0) verfuegbare ?: 0 else 1
+            when {
+                gesamt <= 0 -> Color.Transparent
+                ratio * 2 < gesamt -> ConflictRed.copy(alpha = 0.35f)      // unter 50% verfuegbar
+                ratio * 4 < gesamt * 3 -> PendingOrange.copy(alpha = 0.35f) // unter 75%
+                else -> Color(0xFF34C759).copy(alpha = 0.25f)
+            }
         }
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
@@ -188,7 +216,13 @@ fun TagesZelle(
             "${datum.dayOfMonth}",
             style = MaterialTheme.typography.labelSmall
         )
-        if (analyse != null && analyse.termine.isNotEmpty()) {
+        if (modus == 2 && verfuegbare != null) {
+            Text(
+                "$verfuegbare frei",
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1
+            )
+        } else if (analyse != null && analyse.termine.isNotEmpty()) {
             Text(
                 if (analyse.termine.size == 1) analyse.termine.first().titel.take(8)
                 else "${analyse.termine.size} Term.",
@@ -239,9 +273,9 @@ fun SchulterminDialog(vm: PlanerViewModel, onSchliessen: () -> Unit) {
                 vm.fuegeSchulterminHinzu(
                     Schultermin(
                         datum = d.toString(),
-                            titel = titel.ifBlank { "Termin" },
-                            klassen = klassenText.split(",").map { it.trim() }.filter { it.isNotBlank() },
-                            stufen = stufenText.split(",").map { it.trim() }.filter { it.isNotBlank() },
+                        titel = titel.ifBlank { "Termin" },
+                        klassen = klassenText.split(",").map { it.trim() }.filter { it.isNotBlank() },
+                        stufen = stufenText.split(",").map { it.trim() }.filter { it.isNotBlank() },
                         typ = typ,
                     )
                 )
@@ -252,7 +286,6 @@ fun SchulterminDialog(vm: PlanerViewModel, onSchliessen: () -> Unit) {
         title = { Text("Neuer Schultermin") },
         text = {
             Column {
-                // Datum per DatePicker statt Freitext (#Wunsch)
                 OutlinedButton(
                     onClick = { zeigeDatePicker = true },
                     modifier = Modifier.fillMaxWidth()
@@ -266,7 +299,7 @@ fun SchulterminDialog(vm: PlanerViewModel, onSchliessen: () -> Unit) {
                     }
                 }
                 if (klassen.isNotEmpty()) {
-                    Text("Klassen antippen (oder unten frei eintragen):", style = MaterialTheme.typography.bodySmall)
+                    Text("Klassen antippen:", style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         klassen.forEach { k ->
                             FilterChip(
@@ -287,5 +320,3 @@ fun SchulterminDialog(vm: PlanerViewModel, onSchliessen: () -> Unit) {
         }
     )
 }
-
-
