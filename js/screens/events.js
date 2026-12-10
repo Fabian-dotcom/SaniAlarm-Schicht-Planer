@@ -60,19 +60,37 @@ document.addEventListener('click', e => {
   else if (t.dataset.sort) { const k = t.dataset.sort; if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; } renderMembers(); }
 });
 
-$('#panicBtn').onclick = openPanicModal;
-$('#memQrInvite').onclick = openQrInviteModal;
+$('#panicBtn').onclick = () => openPanicModal();
+$('#memQrInvite').onclick = () => openQrInviteModal();
 $('#addMember').onclick = () => openMember(null);
 
+
+/* ---------- Screen-Hook ----------
+ * go() schaltet nur die sichtbare Seite um – die Renderer laufen aber nur beim Boot.
+ * Ohne diesen Hook bleibt z. B. die Statistik leer, wenn man per Hash (#stats)
+ * oder per window.go() direkt dorthin springt. Nicht-kritische Renderer werden
+ * hier beim ersten Anzeigen der Seite nachgezogen.
+ */
+// Lazy-Lookup: Diese Datei laedt VOR stats.js/settings.js, daher darf hier nicht
+// beim Modul-Load auf renderBars/renderSettings zugegriffen werden (hoisting gilt
+// fuer function-Deklarationen nur innerhalb derselben Datei). Wir loesen die
+// Referenzen erst beim Aufruf auf.
+const SCREEN_RENDERERS = { home: 'renderDashboard', members: 'renderMembers', stats: 'renderBars', log: 'renderLog', settings: 'renderSettings' };
+window.onScreenShown = t => {
+  const fn = window[SCREEN_RENDERERS[t]] || null;
+  if (!fn) return;
+  try { fn(); icons(); } catch (e) { console.error(`SaniAlarm Render-Fehler (${t}):`, e); }
+};
 
 /* ---------- Start ---------- */
 // Jeder Screen wird einzeln gezeichnet: Ein Fehler in einem Renderer (z. B. Daten aus einem
 // aelteren/teils defekten Backup) darf die anderen Screens nicht mitreißen.
-const RENDER_STEPS = [['dashboard', renderDashboard], ['members', renderMembers], ['bars', renderBars], ['exams', renderExams], ['log', renderLog], ['settings', renderSettings]];
+// Lazy wie SCREEN_RENDERERS – Namen statt direkter Referenzen.
+const RENDER_STEPS = [['dashboard', 'renderDashboard'], ['members', 'renderMembers'], ['bars', 'renderBars'], ['exams', 'renderExams'], ['log', 'renderLog'], ['settings', 'renderSettings']];
 function renderAll() {
   const failed = [];
-  RENDER_STEPS.forEach(([name, fn]) => {
-    try { fn(); } catch (e) { failed.push(name); console.error(`SaniAlarm Render-Fehler (${name}):`, e); }
+  RENDER_STEPS.forEach(([name, fname]) => {
+    try { (window[fname] || (() => { throw new Error(fname + ' fehlt'); }))(); } catch (e) { failed.push(name); console.error(`SaniAlarm Render-Fehler (${name}):`, e); }
   });
   try { icons(); } catch (e) { console.error('Icon-Renderer:', e); }
   // Sichtbarer, aber nicht blockierender Hinweis, falls ein Screen nicht gezeichnet werden konnte.
@@ -84,8 +102,15 @@ function renderAll() {
 }
 // Boot in Try/Catch: Ein Render-Fehler darf nicht verhindern, dass die restlichen
 // Wrappers/Delegationen (weiter unten in dieser Datei) registriert werden.
-try { boot(); loadLog(); renderAll(); save(); renderHeader(); go((location.hash || '').slice(1) || 'home'); }
-catch (e) { console.error('SaniAlarm Start-Fehler:', e); }
+// Erst nach DOMContentLoaded starten: Seit die Screen-Module in eigenen Dateien liegen,
+// sind die Renderer spaeterer Module (stats.js, settings.js ...) beim Parsen dieser
+// Zeile noch nicht definiert – renderAll() wuerde sie sonst als „fehlt“ abweisen.
+function startApp() {
+  try { boot(); loadLog(); renderAll(); save(); renderHeader(); go((location.hash || '').slice(1) || 'home'); }
+  catch (e) { console.error('SaniAlarm Start-Fehler:', e); }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startApp);
+else startApp();
 
 
 /* ---------- AG-Tages-Checkliste (nur am eingestellten AG-Tag sichtbar) ---------- */

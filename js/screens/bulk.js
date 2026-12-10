@@ -421,4 +421,4 @@ $('#generateMode').onchange = () => {
       : 'Nur noch unbelegte Schultage im Zeitraum werden geplant.';
 };
 $('#blockBtn').onclick = () => openBlockModal({ date: isSchool(selected) ? iso(selected) : undefined });
-$('#exportBtn').onclick = openExport;
+$('#exportBtn').onclick = () => openExport();

@@ -414,17 +414,17 @@ function attachInfoTips(root = document) {
   });
 }
 // Info-Tipps nach jedem Statistik-Render anwenden
-const _origRenderBars = renderBars;
-renderBars = function () { _origRenderBars(); attachInfoTips($('#summary')); attachInfoTips($('#bars')); };
+// (einmalig um die Original-Funktion wickeln, damit kein Self-Wrapper-Loop entsteht)
+const _baseRenderBars = renderBars;
+renderBars = function () { _baseRenderBars(); attachInfoTips($('#summary')); attachInfoTips($('#bars')); };
 
 // Notfall-Modal um Rangliste erweitern: ersetze Standby-Liste durch Ranking
-const _origOpenPanicModal = openPanicModal;
+const _origOpenPanicModal = () => openPanicModal();
 openPanicModal = function () {
   const em = morningEmergencyCheck(TODAY);
   if (!em) { toast('Heute kein regulärer Schultag', true); return; }
   // Kranke Personen zählen hier genauso wie nicht-verfügbare/gesperrte (Issue #61)
   const absentIds = em.entry.team.filter(id => !m(id).available || blockedMap(TODAY).has(id) || isSickOn(id, TODAY));
   if (absentIds.length) { openSubstituteModal(absentIds, TODAY); return; }
-  if (em.isEmergency) { _origOpenPanicModal(); return; }
   _origOpenPanicModal();
 };
