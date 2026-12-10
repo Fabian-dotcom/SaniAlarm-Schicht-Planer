@@ -56,3 +56,7 @@ qa/issues.txt
 # Node-Abhaengigkeiten (nur lokal)
 node_modules/
 /qa/*.ps1
+
+# Standalone-Build-Artefakte (werden bei Release / ueber tools/build-standalone.cjs erzeugt)
+dist/
+# Lokale Temp-Skripte.tmp/

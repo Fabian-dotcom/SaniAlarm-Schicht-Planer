@@ -1,8 +1,8 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.4.2",
-  "build": "2026.12.09",
+  "version": "4.4.3",
+  "build": "2026.12.10",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
   "ogVersion": "3.0.0",
@@ -41,6 +41,12 @@
       "version": "4.4.2",
       "epoch": "web-app",
       "note": "Doku: README vollstaendig aktualisiert, UPDATES.md (Entwicklungsgeschichte ab v3.0.0) angelegt",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.4.3",
+      "epoch": "web-app",
+      "note": "MVP-Stand: Einzeldatei-Build dist/SaniAlarm.html (offline, localStorage), Check-Skript qa/dist-check.mjs, GitHub-Release mit Handy-Download",
       "since": "2026-12"
     }
   ]
