@@ -89,7 +89,12 @@ function go(t) {
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === 's-' + t));
   try { history_replace(t); } catch (e) { /* ignore */ }
   window.scrollTo(0, 0);
+  // Screen-spezifische Nachbearbeitung (z. B. Statistik neu zeichnen), fuer
+  // programmatic Aufrufe wie window.go('stats') aus Tests/Hooks.
+  try { if (typeof window.onScreenShown === 'function') window.onScreenShown(t); } catch (e) { /* ignore */ }
 }
+// Oeffentliche API fuer Tests/Skripte: window.go('settings')
+window.go = go;
 function history_replace(t) { if (window.history && window.history.replaceState) window.history.replaceState(null, '', '#' + t); }
 $$('#nav [data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
 // Undo-Button im Dashboard-Header
