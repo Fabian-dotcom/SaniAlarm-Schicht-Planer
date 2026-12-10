@@ -48,6 +48,7 @@ b*.txt
 # QA-Artefakte (lokale Screenshots/Logs)
 qa-*.mjs
 qa-*.png
+qa/__dist.png
 qa/last-run.txt
 # Lokale Issue-Dumps / Notizen aus dem QA-Ordner
 qa/*.json
