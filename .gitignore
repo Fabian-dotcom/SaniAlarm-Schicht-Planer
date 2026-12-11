@@ -61,3 +61,4 @@ node_modules/
 # Standalone-Build-Artefakte (werden bei Release / ueber tools/build-standalone.cjs erzeugt)
 dist/
 # Lokale Temp-Skripte.tmp/
+tools/.gh-token

@@ -39,13 +39,20 @@ async function checkForUpdate() {
       ? `<span class="status-pill warn">Neu: v${esc(remote)}</span>`
       : `<span class="status-pill ok">Aktuell (v${esc(local)})</span>`;
     if (isNewer) {
-      const asset = (rel.assets || []).find(a => /\.html$/i.test(a.name)) || (rel.assets || [])[0];
-      const dl = asset ? asset.browser_download_url : REPO_RELEASE_PAGE;
+      const zip = (rel.assets || []).find(a => /projekt\.zip$/i.test(a.name) || (/\.zip$/i.test(a.name)));
+      const html = (rel.assets || []).find(a => /\.html$/i.test(a.name));
+      window.SANI_RELEASE_ASSETS = { zip: zip?.browser_download_url, html: html?.browser_download_url, tag: rel.tag_name };
       const hint = $('#installHint');
-      if (hint) hint.textContent = `Version ${remote} ist verfügbar – Installieren lädt das Release-Paket herunter.`;
+      if (hint) hint.textContent = `Version ${remote} ist verfügbar – Download-Buttons unten holen die neue Version direkt.`;
       $('#btnInstallUpdate').style.display = '';
-      $('#btnInstallUpdate').onclick = () => { location.href = dl; };
+      $('#btnInstallUpdate').onclick = () => {
+        // Handy: ZIP (ganzer Projektordner) bevorzugen; Fallback HTML, sonst Release-Seite
+        const a = window.SANI_RELEASE_ASSETS || {};
+        location.href = (isHandy() && a.zip) || a.html || REPO_RELEASE_PAGE;
+      };
     }
+    // Download-Buttons immer mit den neuesten Asset-URLs versorgen (auch wenn lokal aktuell)
+    wireDownloadButtons(rel);
     return { remote, isNewer };
   } catch (err) {
     box.innerHTML = '<span class="status-pill">Offline – keine Prüfung möglich</span>';
@@ -58,6 +65,33 @@ function compareVersions(a, b) {
   for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0); }
   return 0;
 }
+// Grobe Handy-Erkennung (fuer ZIP-bevorzugung beim Update-Download)
+const isHandy = () => /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.innerWidth < 900);
+// Neueste Release-Assets holen und die Download-Buttons verdrahten.
+// ZIP = ganzer Projektordner (auf dem Handy entpacken + hosten, wie bisher),
+// HTML = Einzeldatei (Desktop/file://).
+async function wireDownloadButtons(rel) {
+  try {
+    if (!rel) {
+      const res = await fetch(REPO_RELEASES_URL, { headers: { 'Accept': 'application/vnd.github+json' } });
+      if (!res.ok) return;
+      rel = await res.json();
+    }
+    const assets = rel.assets || [];
+    const zip = assets.find(a => /\.zip$/i.test(a.name));
+    const html = assets.find(a => /\.html$/i.test(a.name));
+    const zipBtn = $('#updDownloadZip');
+    const htmlBtn = $('#updDownloadHtml');
+    if (zipBtn) {
+      zipBtn.disabled = !zip;
+      zipBtn.onclick = () => zip ? location.href = zip.browser_download_url : window.open(REPO_RELEASE_PAGE, '_blank');
+    }
+    if (htmlBtn) {
+      htmlBtn.disabled = !html;
+      htmlBtn.onclick = () => html ? location.href = html.browser_download_url : window.open(REPO_RELEASE_PAGE, '_blank');
+    }
+  } catch (e) { /* offline: Buttons bleiben mit Release-Seite-Fallback */ }
+}
 function renderSettings() {
   const ver = (window.APP_VERSION && APP_VERSION) || {};
   const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
@@ -66,10 +100,11 @@ function renderSettings() {
     <div class="set-row"><span>Build<small>Datum dieses Builds</small></span><b id="verBuild">${esc(ver.build || '-')}</b></div>
     <div class="set-row"><span>Installation<small>${isStandalone ? 'Als Web-App installiert' : 'Läuft im Browser-Tab'}</small></span>${isStandalone ? '<span class="status-pill ok">Web-App</span>' : '<button class="btn small primary" id="pwaInstall"><i data-lucide="download"></i>Installieren</button>'}</div>
     <div class="set-row"><span>Neue Version suchen<small>Prüft das neueste GitHub-Release</small></span><button class="btn small ghost" id="updCheck"><i data-lucide="refresh-cw"></i>Suchen</button></div>
-    <p class="muted-s" id="installHint" style="margin:6px 0 10px">Als Web-App installiert startet SaniAlarm ohne Browser-Leiste und funktioniert offline.</p>
-    <div class="form-row" style="margin-top:4px"><button class="btn primary wide" id="updDownload"><i data-lucide="arrow-down-circle"></i>App herunterladen (offline nutzbar)</button><button class="btn ghost wide" id="btnInstallUpdate" style="display:none"><i data-lucide="arrow-down-circle"></i>Neue Version installieren</button></div>`;
+    <p class="muted-s" id="installHint" style="margin:6px 0 10px">Handy: ZIP herunterladen, entpacken und den Ordner hosten (wie bisher) – Anleitung liegt im ZIP. Desktop: HTML-Einzeldatei offline öffnen.</p>
+    <div class="form-row" style="margin-top:4px"><button class="btn primary wide" id="updDownloadZip"><i data-lucide="folder-down"></i>Projektordner (.zip) herunterladen</button></div>
+    <div class="form-row" style="margin-top:6px"><button class="btn ghost wide" id="updDownloadHtml"><i data-lucide="file-down"></i>Einzeldatei (.html) herunterladen</button><button class="btn ghost wide" id="btnInstallUpdate" style="display:none"><i data-lucide="arrow-down-circle"></i>Neue Version installieren</button></div>`;
   $('#updCheck').onclick = () => checkForUpdate();
-  $('#updDownload').onclick = () => { window.open(REPO_RELEASE_PAGE, '_blank'); toast('Release-Seite geöffnet – dort die aktuelle HTML-Datei herunterladen'); };
+  wireDownloadButtons(null); // Assets laden + Buttons verdrahten (Fallback: Release-Seite)
   setupPwaInstall();
   $('#rulesCard').innerHTML = `<div class="card-head"><h2>Regeln für den Plan-Generator</h2></div>
     <div class="set-row"><span>Sanis pro Dienst<small>Fehlende Plätze füllen Springer</small></span><div class="stepper"><button data-step="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="perShift">${settings.perShift}</b><button data-step="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
