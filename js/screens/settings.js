@@ -4,7 +4,73 @@
 /* ---------- Einstellungen & Daten ---------- */
 const settingsRow = (k, t, s) => `<div class="set-row"><span>${t}<small>${s}</small></span><button class="switch" role="switch" aria-checked="${settings[k]}" data-set="${k}" aria-label="${t}"></button></div>`;
 const dbInfo = () => `${members.length} Personen · ${teamsList().length} Teams · ${blocks.length} Sperrtage · ${Object.keys(plan).length} Plantage${lastSaved ? ` · gespeichert ${pad(lastSaved.getHours())}:${pad(lastSaved.getMinutes())}` : ''}`;
+const REPO_RELEASES_URL = 'https://api.github.com/repos/Fabian-dotcom/SaniAlarm-Schicht-Planer/releases/latest';
+const REPO_RELEASE_PAGE = 'https://github.com/Fabian-dotcom/SaniAlarm-Schicht-Planer/releases/latest';
+// Fallback: Release-Seite, wenn kein Asset gefunden wird
+let deferredPwaPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPwaPrompt = e; const b = $('#pwaInstall'); if (b) { b.style.display = ''; b.disabled = false; } });
+window.addEventListener('appinstalled', () => { deferredPwaPrompt = null; toast('SaniAlarm als Web-App installiert!'); });
+function setupPwaInstall() {
+  const btn = $('#pwaInstall');
+  if (!btn) return;
+  if (deferredPwaPrompt) { btn.disabled = false; return; }
+  // Safari/Firefox: kein beforeinstallprompt – Hinweis statt Button-Aktion
+  btn.onclick = () => {
+    if (deferredPwaPrompt) { deferredPwaPrompt.prompt(); deferredPwaPrompt = null; return; }
+    openModal(`<h3 id="mTitle">Als Web-App installieren</h3>
+      <p class="lead">Dein Browser unterstützt die One-Klick-Installation nicht. So geht es manuell:</p>
+      <div class="algo"><b>Android / Chrome:</b> Menü (⋮) → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.<br><b>iPhone / Safari:</b> Teilen-Symbol → „Zum Home-Bildschirm“.<br><b>Desktop:</b> Adressleiste → Installations-Symbol.</div>
+      <div class="modal-actions"><button class="btn primary" data-close>Verstanden</button></div>`);
+    icons();
+  };
+}
+async function checkForUpdate() {
+  const box = $('#updateStatus');
+  if (!box) return null;
+  const local = (window.APP_VERSION && APP_VERSION.version) || '?';
+  box.innerHTML = '<span class="status-pill">Suche …</span>';
+  try {
+    const res = await fetch(REPO_RELEASES_URL, { headers: { 'Accept': 'application/vnd.github+json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const rel = await res.json();
+    const remote = String(rel.tag_name || '').replace(/^v/, '');
+    const isNewer = compareVersions(remote, local) > 0;
+    box.innerHTML = isNewer
+      ? `<span class="status-pill warn">Neu: v${esc(remote)}</span>`
+      : `<span class="status-pill ok">Aktuell (v${esc(local)})</span>`;
+    if (isNewer) {
+      const asset = (rel.assets || []).find(a => /\.html$/i.test(a.name)) || (rel.assets || [])[0];
+      const dl = asset ? asset.browser_download_url : REPO_RELEASE_PAGE;
+      const hint = $('#installHint');
+      if (hint) hint.textContent = `Version ${remote} ist verfügbar – Installieren lädt das Release-Paket herunter.`;
+      $('#btnInstallUpdate').style.display = '';
+      $('#btnInstallUpdate').onclick = () => { location.href = dl; };
+    }
+    return { remote, isNewer };
+  } catch (err) {
+    box.innerHTML = '<span class="status-pill">Offline – keine Prüfung möglich</span>';
+    return null;
+  }
+}
+function compareVersions(a, b) {
+  const pa = String(a || '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '').split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0); }
+  return 0;
+}
 function renderSettings() {
+  const ver = (window.APP_VERSION && APP_VERSION) || {};
+  const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+  $('#versionCard').innerHTML = `<div class="card-head"><h2>Version &amp; Installation</h2></div>
+    <div class="set-row"><span>Installierte Version<small>Kanal ${esc(ver.channel || '-')} · Datenformat v${esc(ver.schemaVersion ?? '-')}</small></span><span class="status-pill ok" id="verCur">v${esc(ver.version || '?')}</span></div>
+    <div class="set-row"><span>Build<small>Datum dieses Builds</small></span><b id="verBuild">${esc(ver.build || '-')}</b></div>
+    <div class="set-row"><span>Installation<small>${isStandalone ? 'Als Web-App installiert' : 'Läuft im Browser-Tab'}</small></span>${isStandalone ? '<span class="status-pill ok">Web-App</span>' : '<button class="btn small primary" id="pwaInstall"><i data-lucide="download"></i>Installieren</button>'}</div>
+    <div class="set-row"><span>Neue Version suchen<small>Prüft das neueste GitHub-Release</small></span><button class="btn small ghost" id="updCheck"><i data-lucide="refresh-cw"></i>Suchen</button></div>
+    <p class="muted-s" id="installHint" style="margin:6px 0 10px">Als Web-App installiert startet SaniAlarm ohne Browser-Leiste und funktioniert offline.</p>
+    <div class="form-row" style="margin-top:4px"><button class="btn primary wide" id="updDownload"><i data-lucide="arrow-down-circle"></i>App herunterladen (offline nutzbar)</button><button class="btn ghost wide" id="btnInstallUpdate" style="display:none"><i data-lucide="arrow-down-circle"></i>Neue Version installieren</button></div>`;
+  $('#updCheck').onclick = () => checkForUpdate();
+  $('#updDownload').onclick = () => { window.open(REPO_RELEASE_PAGE, '_blank'); toast('Release-Seite geöffnet – dort die aktuelle HTML-Datei herunterladen'); };
+  setupPwaInstall();
   $('#rulesCard').innerHTML = `<div class="card-head"><h2>Regeln für den Plan-Generator</h2></div>
     <div class="set-row"><span>Sanis pro Dienst<small>Fehlende Plätze füllen Springer</small></span><div class="stepper"><button data-step="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="perShift">${settings.perShift}</b><button data-step="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
     <div class="set-row"><span>Max. Personen pro Schicht<small>Hartes Limit inkl. Springer &amp; Auszubildende (empfohlen 3–4)</small></span><div class="stepper"><button data-maxstep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="maxShift">${settings.maxShift || 4}</b><button data-maxstep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>

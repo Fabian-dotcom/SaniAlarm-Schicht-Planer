@@ -153,3 +153,19 @@ die native Android-App (3.x) und die Web-App (4.x).
 2. **Beide** Stellen aktualisieren: `VERSION.json` **und** `js/version.js`.
 3. Hier einen neuen Eintrag mit Version, Datum, Stichpunkten und Commit-Hashes ergänzen.
 4. `CHANGELOG.md` bleibt die kurze „was ist neu"-Liste – `UPDATES.md` ist die volle Geschichte.
+### v4.5.0 · 2026-12-11 – Version & Installation in den Einstellungen
+
+- Neue Karte „Version & Installation" im Einstellungen-Tab: angezeigte Version
+  kommt aus `VERSION.json` (gespiegelt in `js/version.js`), plus Build-Datum,
+  Kanal und Datenformat.
+- „Neue Version suchen" prüft das neueste GitHub-Release (Releases-API) und
+  bietet den direkten Download der Release-Datei an.
+- „Als Web-App installieren" nutzt `beforeinstallprompt` (Chrome/Android),
+  mit Anleitung für Safari/Firefox als Fallback.
+- PWA-Installation im Release repariert: Chrome verweigerte die Installation,
+  weil das Manifest nur ein SVG-Data-URL-Icon enthielt – jetzt echte PNG-Icons
+  (`icons/icon-144/192/512.png`, erzeugt mit `tools/make-icons.cjs`),
+  Service-Worker-Cache gebumpt (v11).
+- Release-Tags `v4.4.3`/`v4.4.4` waren versehentlich auf den Master-Head
+  (Android-Stand) gesetzt – beide Tags zeigen jetzt auf den Webapp-Release-Commit.
+- Neuer Protokoll-Test `tests/protocol/version-card-test.mjs`.

@@ -1,8 +1,8 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.4.4",
-  "build": "2026.12.10",
+  "version": "4.5.0",
+  "build": "2026.12.11",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
   "ogVersion": "3.0.0",
@@ -53,6 +53,12 @@
       "version": "4.4.4",
       "epoch": "web-app",
       "note": "Korrektur-Release nach defektem 4.4.3: Screen-Renderer lazy aufgeloest, Boot-Fix, onScreenShown-Hook, gepruefte Standalone-Builds",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.5.0",
+      "epoch": "web-app",
+      "note": "Versions-/Update-Card in den Einstellungen (Version aus VERSION.json, Update-Check gegen GitHub-Releases, Webapp-Installation); PWA-Icons als echte PNGs (Installation im Release moeglich); Release-Tags v4.4.3/v4.4.4 auf den Webapp-Release-Commit umgezogen",
       "since": "2026-12"
     }
   ]
