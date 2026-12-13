@@ -42,6 +42,7 @@
     wd: 'Wochentag-Regel gelockert',
     week: 'Wochen-Limit gelockert',
     fm: 'Fr–Mo-Regel gelockert',
+    pause: 'Pausenregel gelockert (Dienste zu dicht beieinander)',
     sprWeek: 'Springer mehrfach in der Woche',
     sprOnly: 'ohne festes Team (nur Springer)'
   };
@@ -49,6 +50,7 @@
     week: 'Das Team wurde bereits an einem anderen Tag derselben Kalenderwoche eingesetzt. Es wurde trotzdem gewählt, weil es die beste verfügbare Besetzung für diesen Tag war.',
     wd: 'Das Team hatte diesen Wochentag bereits in diesem Monat. Die Wochentag-Regel wurde gelockert, weil sonst keine bessere gültige Besetzung gefunden wurde.',
     fm: 'Das Team ist bereits am Freitag oder am folgenden Montag eingeteilt. Die Fr–Mo-Pause wurde gelockert, damit dieser Dienst besetzt werden kann.',
+    pause: 'Das Team hatte innerhalb der eingestellten Mindestpausen-Zeit bereits einen Dienst. Die Pausenregel wurde gelockert, weil sonst keine gültige Besetzung gefunden wurde.',
     sprWeek: 'Mindestens ein Springer wurde diese Kalenderwoche schon eingesetzt und wird hier erneut als Ergänzung gebraucht.',
     sprOnly: 'Es gab kein einsetzbares festes Team mit anwesender ausgebildeter Person. Deshalb wurde auf ein reines Springer-Team zurückgegriffen.',
     sprOnlyDisabled: 'Ein reines Springer-Team wäre nötig gewesen, aber der dafür benötigte ausgebildete Springer ist nicht verfügbar.',
@@ -307,6 +309,20 @@
         if (!sameWeek && settings.friMon) {
           const other = day.wd === 1 ? day.fri : day.wd === 5 ? day.mon : null;
           if (other && get(U.day, t.id + '|' + other) > 0) { viol.push('fm'); cost += PEN.fm; }
+        }
+        // Issue #83 – Pausenregel: Mindestabstand zwischen Diensten desselben Teams.
+        // minDaysBetween (Einstellung, Standard 0 = aus) als weiche Regel: Dienste, die
+        // weniger als N Schultage auseinander liegen, kosten Strafpunkte.
+        if (settings.minDaysBetween > 0) {
+          for (let off = 1; off <= settings.minDaysBetween; off++) {
+            [-1, 1].forEach(sign => {
+              const nb = addDays(day.d, sign * off);
+              if (isSchool(nb) && get(U.day, t.id + '|' + iso(nb)) > 0) {
+                if (!viol.includes('pause')) viol.push('pause');
+                cost += PEN.fm;
+              }
+            });
+          }
         }
         const team = [...c.usable], extra = [];
         let missing = 0, prefSkipped = false;

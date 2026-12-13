@@ -422,6 +422,8 @@ $('#generateMode').onchange = () => {
   const v = $('#generateMode').value;
   $('#generateModeHint').textContent = v === 'replaceAll'
     ? 'Alle Tage im Zeitraum werden neu geplant – auch manuell fixierte und händisch nachgetragene.'
+  : v === 'repair'
+    ? 'Reparaturmodus: Nur offene und konfliktbehaftete Tage im Zeitraum werden neu besetzt – alles andere bleibt exakt bestehen.'
     : v === 'replace'
       ? 'Vorhandene automatische Einträge im Zeitraum werden neu optimiert. Manuell fixierte Tage bleiben erhalten.'
       : 'Nur noch unbelegte Schultage im Zeitraum werden geplant.';

@@ -157,6 +157,16 @@ function renderAgDayCard() {
 /* ---------- Notfall-Rangliste: Wer kann kurzfristig einspringen? ---------- */
 function replacementRanking(absentIds, day = TODAY) {
   const bm = blockedMap(day);
+  const wk = weekKey(day);
+  // Wochen-Regel (Issue #79): Wer in derselben Kalenderwoche schon Dienst hat, scheidet aus,
+  // wenn es auch ohne ihn geht – sonst Warnung statt harter Ausschluss.
+  const weekLoad = new Map();
+  Object.entries(plan).forEach(([k, e]) => {
+    if (!e || !Array.isArray(e.team) || !e.team.length) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || weekKey(parse(k)) !== wk) return;
+    e.team.forEach(id => weekLoad.set(id, (weekLoad.get(id) || 0) + 1));
+  });
+  const counts = planCounts(day.getFullYear(), day.getMonth());
   const candidates = members.filter(x =>
     x.available && !bm.has(x.id) && !absentIds.includes(x.id) && !isSickOn(x.id, day) &&
     (x.springer || x.team == null || !(day && false)));
@@ -165,8 +175,9 @@ function replacementRanking(absentIds, day = TODAY) {
     const sc = window.SaniMetrics
       ? window.SaniMetrics.solverScores([{ id: x.id, L: x.total, daysSinceLast: 0, examPressure: 0, springerShifts: 0, T: 1 }])[0]
       : null;
-    const priority = (x.springer ? 0 : 1) + (x.team == null ? 0 : 0.5) + (x.total / 100);
-    return { x, priority: sc ? sc.P : priority, ausb: x.ausb };
+    const weekHit = weekLoad.get(x.id) || 0;
+    const priority = (x.springer ? 0 : 1) + (x.team == null ? 0 : 0.5) + (x.total / 100) + weekHit * 2;
+    return { x, priority: sc ? sc.P : priority, ausb: x.ausb, weekHit };
   });
   return scored.sort((a, b) => (b.x.ausb - a.x.ausb) || (a.priority - b.priority));
 }
@@ -182,9 +193,10 @@ function openSubstituteModal(absentIds, day = TODAY) {
   openModal(`<h3 id="mTitle"><i data-lucide="user-cog" style="vertical-align:-3px"></i> Ausfall melden &amp; Ersatz wählen</h3>
     <p class="lead">Ausgefallen: <b>${esc(names)}</b> am ${fmt(day)}. Die Rangliste folgt den bekannten Regeln (AUSB zuerst, wenig Last, lange her letzter Dienst, Springer-Priorität).</p>
     ${hasNoSub ? `<div class="alert" style="margin:10px 0"><i data-lucide="octagon-alert"></i><span><b>Kein Ersatz verfügbar!</b> Es gibt keine verfügbare Person für diesen Tag. Der Dienst bleibt unbesetzt – bitte den Dienst im Kalender entsprechend markieren oder eine Sperre aufheben.</span></div>` : ''}
-    <div class="list" id="rankList">${ranked.map(({ x, priority }, i) => {
+    <div class="list" id="rankList">${ranked.map(({ x, priority, weekHit }, i) => {
       const badge = x.ausb ? '<span class="badge">AUSB</span>' : x.quali === 'ausbildung' ? '<span class="badge warn">AZUBI</span>' : '';
       const reasons = [`Priorität ${(1 - priority).toFixed(2)}`, x.springer ? 'Springer' : x.team != null ? `Team ${x.team}` : 'ohne Team', `${x.total} Dienste`];
+      if (weekHit) reasons.push('hat diese Woche schon Dienst (Fallback)');
       return `<button class="prow" data-subin="${x.id}" style="width:100%;text-align:left;cursor:pointer"><span class="rank">${i + 1}</span>${av(x)}<div class="t"><span>${esc(fullName(x))} ${badge}</span><small>${esc(reasons.join(' · '))}</small></div><i data-lucide="corner-down-right"></i></button>`;
     }).join('') || `<p class="muted">Niemand verfügbar.</p><button class="btn danger wide" id="markNoSubBtn"><i data-lucide="octagon-alert"></i>Als unbesetzt markieren</button>`}</div>
     <div class="modal-actions"><button class="btn ghost" data-close>Schließen</button></div>`, { wide: true });

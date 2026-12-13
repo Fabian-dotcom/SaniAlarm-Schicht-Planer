@@ -188,16 +188,18 @@ die native Android-App (3.x) und die Web-App (4.x).
 ### v4.5.1 · 2026-12-13 – Planungs-Batch: Reparaturmodus, Vertretungs-Regeln, Pausenregel
 
 - **#80 Reparaturmodus** (neuer Generierungs-Modus): Nur offene/konfliktbehaftete Tage
-  im Zeitraum werden neu besetzt, alle anderen Einträge bleiben unangetastet.
+  im Zeitraum werden neu besetzt, alle anderen Einträge bleiben unangetastet
+  (`solve(..., { repairTargets })` in `core.js` sperrt Nicht-Ziel-Tage).
 - **#79 Vertretungsvorschläge nach allen Regeln**: Rangliste beachtet jetzt zusätzlich
-  die Wochen-Regel (Fallback-Hinweis) und die Monats-Fairness.
-- **#83 Pausenregel**: Neue Einstellung „Mindestpause zwischen Diensten" (0–3 Schultage,
-  weiche Regel mit Warn-Badge).
-- VERSION 4.5.1, Tests weiterhin grün.
+  die Wochen-Regel (Wer diese Woche schon Dienst hat, rutscht nach hinten mit
+  „Fallback”-Hinweis) und die Monats-Fairness.
+- **#83 Pausenregel** (neue Einstellung „Mindestpause zwischen Diensten”, 0–3 Schultage,
+  weiche Regel mit Warn-Badge `Pausenregel gelockert`).
+- VERSION 4.5.1, Tests weiterhin grün (13/13).
 
 ### v4.6.0 · 2026-12-13 – Besetzungs-Regeln (#69/#76/#77)
 
-- **#76 Mindestbesetzung**: Neue Einstellung „Min. Personen pro Dienst" (1 bis
+- **#76 Mindestbesetzung**: Neue Einstellung „Min. Personen pro Dienst” (1 bis
   Soll-Besetzung), Unterbesetzung markiert weiterhin, blockiert aber nicht.
 - **#77 Maximalbesetzung**: `maxShift` ist jetzt harte Grenze inkl. Springer & Azubis.
 - **#69 Ausgleichsplanung**: Ergänzungs-Pool wird nach Ist-Belastung sortiert –
@@ -205,9 +207,9 @@ die native Android-App (3.x) und die Web-App (4.x).
 
 ### v4.6.1 · 2026-12-13 – Planungsvorschau (#70)
 
-- Neuer „Vorschau"-Button im Dashboard: Prognose-Dialog vor der Generierung mit
+- Neuer „Vorschau”-Button im Dashboard: Prognose-Dialog vor der Generierung mit
   offenen Tagen, Plätzen und **Fairness-Score**; Pro-Person-Delta, Sprung direkt
-  zu „Plan generieren".
+  zu „Plan generieren”.
 
 ### v4.6.2 · 2026-12-14 – Hotfix: Ladereihenfolge & leere Tabs
 

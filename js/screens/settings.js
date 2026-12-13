@@ -110,6 +110,7 @@ function renderSettings() {
     <div class="set-row"><span>Sanis pro Dienst<small>Fehlende Plätze füllen Springer</small></span><div class="stepper"><button data-step="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="perShift">${settings.perShift}</b><button data-step="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
     <div class="set-row"><span>Max. Personen pro Schicht<small>Hartes Limit inkl. Springer &amp; Auszubildende (empfohlen 3–4)</small></span><div class="stepper"><button data-maxstep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="maxShift">${settings.maxShift || 4}</b><button data-maxstep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
     <div class="set-row"><span>Trainees pro erfahrenem Team<small>Azubis, die zur Ausbildung zugeteilt werden (0–2)</small></span><div class="stepper"><button data-trainstep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="traineesPerShift">${settings.traineesPerShift ?? 2}</b><button data-trainstep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
+    <div class="set-row"><span>Mindestpause zwischen Diensten<small>Mindestens so viele Schultage Abstand pro Team (0 = aus, weiche Regel)</small></span><div class="stepper"><button data-pausestep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="minDaysBetween">${settings.minDaysBetween ?? 0}</b><button data-pausestep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
     <div class="set-row lockrow"><span>Sperrtage, Verfügbarkeit &amp; AUSB-Pflicht<small>Immer hart – werden nie gelockert</small></span><i data-lucide="lock"></i></div>
     ${settingsRow('fair', 'Fairness-Ausgleich', 'Wenig belastete Teams zuerst')}
     ${settingsRow('weekday', 'Kein Wochentag doppelt', 'Pro Team und Monat (lockerbar)')}
@@ -202,6 +203,8 @@ function renderSettings() {
     }
   });
   $$('[data-trainstep]').forEach(b => b.onclick = () => { settings.traineesPerShift = Math.min(2, Math.max(0, (settings.traineesPerShift ?? 2) + +b.dataset.trainstep)); $('#traineesPerShift').textContent = settings.traineesPerShift; save(); });
+  // Issue #83: Mindestpause zwischen Diensten (0 = aus, max. 3 Schultage)
+  $$('[data-pausestep]').forEach(b => b.onclick = () => { settings.minDaysBetween = Math.min(3, Math.max(0, (settings.minDaysBetween ?? 0) + +b.dataset.pausestep)); $('#minDaysBetween').textContent = settings.minDaysBetween; save(); toast(settings.minDaysBetween ? `Mindestpause: ${settings.minDaysBetween} Schultag(e) – wirkt bei der nächsten Plan-Generierung` : 'Mindestpause ausgeschaltet'); });
   const agSel = $('#agDaySel'); if (agSel) agSel.onchange = e => { settings.agWeekday = e.target.value === '' ? null : +e.target.value; save(); renderAgDayCard(); };
   // Saniraum-Editor (Issue #62): additiv in settings.room gespeichert, alte Dateien bleiben gültig
   const roomDraft = () => ({ name: ($('#roomName')?.value || '').trim() || 'Sanitätsraum',

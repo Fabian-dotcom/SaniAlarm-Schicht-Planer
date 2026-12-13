@@ -31,6 +31,8 @@ const WD_IDX = { So: 0, Mo: 1, Di: 2, Mi: 3, Do: 4, Fr: 5, Sa: 6 };
 const DEFAULT_LOCATION = 'Sanitätsraum B014';
 const DEFAULT_SHIFT_TIME = '09:30 – 09:50';
 const DEFAULT_SETTINGS = { perShift: 2, fair: true, weekday: true, friMon: true, notify: true, me: 0,
+  // Issue #83: Mindestabstand zwischen Diensten desselben Teams (0 = aus, sonst Schultage)
+  minDaysBetween: 0,
   // Saniraum (optional, additiv): fehlt das Feld, gilt DEFAULT_LOCATION. Alte Exporte bleiben gültig.
   room: { name: 'Sanitätsraum', building: 'B', floor: '0', number: '14' },
   // Fairness-Engine: Gewichte des Multi-Faktor-Scores P_i = wF*F + wR*R + wS*S + wK*K + wT*T
@@ -397,6 +399,16 @@ function solve(y, mo, opts = {}) {
   });
   const from = opts.from || `${y}-${String(mo + 1).padStart(2, '0')}-01`;
   const to = opts.to || SS.iso(new Date(y, mo + 1, 0));
+  // Issue #80 Reparaturmodus: Nur die genannten Tage duerfen (neu) besetzt werden;
+  // alle anderen bestehenden Einträge im Zeitraum werden wie fixiert behandelt.
+  const repairSet = Array.isArray(opts.repairTargets) ? new Set(opts.repairTargets) : null;
+  if (repairSet) {
+    Object.entries(plan).forEach(([k, e]) => {
+      if (!e || repairSet.has(k)) return;
+      if (k < from || k > to) return;
+      lockedEntries[k] = lockedEntries[k] || { ...e, mark: true };
+    });
+  }
   // Wochenkontext immer automatisch ergänzen (explizite contextKeys haben Vorrang)
   const contextKeys = Array.isArray(opts.contextKeys)
     ? [...new Set([...opts.contextKeys, ...sameWeekContextKeys(from, to)])]
@@ -404,7 +416,8 @@ function solve(y, mo, opts = {}) {
   const r = SS.solveMonth({ year: y, month: mo, members, blocks, plan, settings: opts.settingsOverride ? { ...settings, ...opts.settingsOverride } : settings, today: TODAY, dayModes, sickLeaves,
     locked: lockedEntries, ...opts, from, to, contextKeys });
   Object.entries(r.plan).forEach(([k, entry]) => {
-    if (k >= from && k <= to && (!plan[k] || opts.replaceExisting) && !lockedEntries[k]) plan[k] = entry;
+    if (repairSet && !repairSet.has(k)) return; // Reparatur: nur Ziel-Tage schreiben
+    if (k >= from && k <= to && (!plan[k] || opts.replaceExisting || repairSet?.has(k)) && !lockedEntries[k]) plan[k] = entry;
   });
   return r.stats;
 }
