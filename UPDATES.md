@@ -206,12 +206,15 @@ die native Android-App (3.x) und die Web-App (4.x).
   Überschreiten wird mit `PEN.overMax = 500` massiv bestraft (Fallback-Mechanismus).
 - **#69 Ausgleichsplanung**: Ergänzungs-Pool wird nach Ist-Belastung sortiert –
   unterbelastete Personen werden bei der Auffüllung bevorzugt.
+- VERSION 4.6.0, alle Tests grün (Solver 21/21, Manual-Override & Emergency grün).
 
 ### v4.6.1 · 2026-12-13 – Planungsvorschau (#70)
 
-- Neuer „Vorschau"-Button im Dashboard: Prognose-Dialog vor der Generierung mit
-  offenen Tagen, Plätzen und **Fairness-Score**; Pro-Person-Delta, Sprung direkt
-  zu „Plan generieren".
+- Neuer „Vorschau"-Button im Dashboard: Prognose-Dialog vor der Generierung zeigt
+  offene Tage, zu vergebende Plätze und einen **Fairness-Score** (Spreizung der
+  prognostizierten Dienstzahlen).
+- Pro-Person-Prognose (bisher ≈ künftig), Hinweis bei unausgeglichener Verteilung,
+  Sprung direkt zu „Plan generieren".
 
 ### v4.6.2 · 2026-12-14 – Hotfix: Ladereihenfolge & leere Tabs
 

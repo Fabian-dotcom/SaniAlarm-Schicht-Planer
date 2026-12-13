@@ -430,3 +430,40 @@ $('#generateMode').onchange = () => {
 };
 $('#blockBtn').onclick = () => openBlockModal({ date: isSchool(selected) ? iso(selected) : undefined });
 $('#exportBtn').onclick = () => openExport();
+
+
+/* ---------- Planungsvorschau (#70): Prognose vor der Generierung ---------- */
+function openForecast() {
+  const y = viewMonth.getFullYear(), mo = viewMonth.getMonth();
+  syncGenerateRange();
+  const from = $('#generateFrom').value, to = $('#generateTo').value;
+  if (!from || !to || from > to) { toast('Bitte einen gültigen Zeitraum von/bis wählen', true); return; }
+  const openDays = [];
+  for (let d = parse(from); iso(d) <= to; d = addDays(d, 1)) if (isSchool(d) && d >= TODAY && !plan[iso(d)]) openDays.push(d);
+  // Prognose: aktuelle Last + erwartete neue Dienste (gleichmäßig über Offene Tage × perShift)
+  const base = {};
+  const counts = planCounts(y, mo);
+  members.forEach(x => base[x.id] = counts.get(x.id) || 0);
+  const slots = openDays.length * (settings.perShift || 2);
+  const eligible = members.filter(x => x.available);
+  const avg = slots / Math.max(1, eligible.length);
+  const forecast = eligible.map(x => ({ x, now: base[x.id], then: base[x.id] + avg }))
+    .sort((a, b) => a.then - b.then);
+  const deltas = forecast.map(f => f.then);
+  const spread = deltas.length ? Math.max(...deltas) - Math.min(...deltas) : 0;
+  const fairScore = Math.max(0, Math.round(100 - spread * 12));
+  openModal(`<h3 id="mTitle"><i data-lucide="telescope" style="vertical-align:-3px"></i> Planungsvorschau</h3>
+    <p class="lead">Prognose für ${from} bis ${to}: ${openDays.length} offene Schultage × ${settings.perShift} Plätze = ${slots} zu vergebende Dienste, verteilt auf ${eligible.length} verfügbare Personen.</p>
+    <div class="result-grid">
+      ${statCard('calendar-plus', 'var(--lav)', 'Offene Tage', openDays.length)}
+      ${statCard('users', 'var(--purple)', 'Plätze', slots)}
+      ${statCard('scale', fairScore >= 70 ? 'var(--green)' : 'var(--orange)', 'Fairness-Prognose', fairScore + '%')}
+    </div>
+    ${fairScore < 70 ? `<div class="alert info"><i data-lucide="info"></i><span>Die prognostizierte Verteilung ist unausgeglichen (Spreizung ${Math.round(spread * 10) / 10} Dienste). Der Solver gleicht beim Generieren aus – Personen mit wenig Last werden bevorzugt.</span></div>` : ''}
+    <div class="list" style="max-height:300px;overflow:auto">${forecast.slice(0, 20).map(({ x, now, then }) => `
+      <div class="prow"><span class="rank">+</span>${av(x)}<div class="t"><span>${esc(fullName(x))}${x.ausb ? ' <span class="badge">AUSB</span>' : ''}</span><small>bisher ${now} · prognostiziert ≈ ${Math.round(then * 10) / 10} Dienste diesen Monat</small></div></div>`).join('') || '<p class="muted">Keine verfügbaren Personen.</p>'}</div>
+    <p class="muted-s">Die Prognose verteilt die Plätze gleichmäßig als Näherung. Der echte Solver berücksichtigt zusätzlich Sperrtage, AUSB-Pflicht, Wochen-/Fr-Mo-Regeln und Trainee-Mentoring.</p>
+    <div class="modal-actions"><button class="btn ghost" data-close>Schließen</button><button class="btn primary" id="fcGenerate">Weiter zu „Plan generieren“</button></div>`);
+  $('#fcGenerate').onclick = () => { closeModal(); $('#generate').click(); };
+}
+$('#forecastBtn').onclick = openForecast;
