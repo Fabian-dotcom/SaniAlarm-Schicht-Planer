@@ -507,7 +507,9 @@ function morningEmergencyCheck(d = TODAY) {
   const entry = evaluate(d);
   if (!entry) return null;
   const currentTeam = entry.team.filter(id => m(id));
-  const absentOrSick = currentTeam.filter(id => personOutOn(id, d));
+  // Issue #178: Manuell übersteuerte Sperren gelten nicht als Notfall – die Person
+  // wurde bewusst händisch eingetragen und der Eintrag bleibt bestehen.
+  const absentOrSick = entry.manualOverride ? [] : currentTeam.filter(id => personOutOn(id, d));
   const activeMembers = currentTeam.filter(id => !absentOrSick.includes(id));
   const hasAusb = activeMembers.some(id => m(id).ausb);
   const neededPer = mode.key === 'event' ? 4 : settings.perShift;
@@ -668,7 +670,25 @@ function evaluate(d) {
   const e = plan[k]; if (!e) return null;
   const bm = blockedMap(d);
   const sickNow = id => isSickOn(id, d);
-  const hit = e.team.filter(id => !m(id) || bm.has(id) || !m(id).available || sickNow(id));
+  // Issue #178: Manuelle Nachtraege (händisch > Algorithmus) übersteuern persönliche
+  // Tagessperren: Die Person bleibt eingetragen und wird NICHT durchgestrichen –
+  // aber die Warnung (Badge + Hinweistext) bleibt sichtbar. Gänzlich unbekannte
+  // Personen (gelöscht) bleiben weiterhin ein Konflikt.
+  const manualOverride = !!e.manualOverride;
+  const rawHit = e.team.filter(id => !m(id) || bm.has(id) || !m(id).available || sickNow(id));
+  const overrideIds = manualOverride ? rawHit.filter(id => m(id)) : [];
+  const hit = rawHit.filter(id => !overrideIds.includes(id));
+  if (overrideIds.length) {
+    const warned = e.team.filter(id => overrideIds.includes(id));
+    const activeOv = e.team.filter(id => !rawHit.includes(id));
+    const hasAusbOv = (activeOv.length ? activeOv : warned).some(id => m(id) && m(id).ausb);
+    const warnNote = `Warnung: ${warned.map(id => m(id)?.first || '?').join(', ')} ${warned.length === 1 ? 'ist' : 'sind'} an diesem Tag eigentlich verhindert (manueller Nachtrag übersteuert die Sperre).`;
+    const tag = e.tag && e.tag !== 'OK' ? e.tag : 'MAN';
+    if (!hasAusbOv) {
+      return { ...e, overrideIds, manualOverride: true, status: 'warn', tag, note: warnNote + ' Kein anwesendes Teammitglied hat AUSB.', warningDetails: [warnNote, 'Mindestens eine anwesende Person muss AUSB haben – bitte im Morgen-Notfall prüfen.'] };
+    }
+    return { ...e, overrideIds, manualOverride: true, status: 'warn', tag, note: warnNote, warningDetails: [warnNote, 'Der händische Eintrag bleibt bestehen (händisch > Algorithmus).'] };
+  }
   const active = e.team.filter(id => !hit.includes(id));
   const hasAusb = active.some(id => m(id) && m(id).ausb);
   if (!hit.length) {

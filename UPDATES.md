@@ -153,6 +153,7 @@ die native Android-App (3.x) und die Web-App (4.x).
 2. **Beide** Stellen aktualisieren: `VERSION.json` **und** `js/version.js`.
 3. Hier einen neuen Eintrag mit Version, Datum, Stichpunkten und Commit-Hashes ergänzen.
 4. `CHANGELOG.md` bleibt die kurze „was ist neu"-Liste – `UPDATES.md` ist die volle Geschichte.
+
 ### v4.5.0 · 2026-12-11 – Version & Installation in den Einstellungen
 
 - Neue Karte „Version & Installation" im Einstellungen-Tab: angezeigte Version
@@ -169,3 +170,51 @@ die native Android-App (3.x) und die Web-App (4.x).
 - Release-Tags `v4.4.3`/`v4.4.4` waren versehentlich auf den Master-Head
   (Android-Stand) gesetzt – beide Tags zeigen jetzt auf den Webapp-Release-Commit.
 - Neuer Protokoll-Test `tests/protocol/version-card-test.mjs`.
+
+### v4.5.0a · 2026-12-13 – Manueller Nachtrag übersteuert Tagessperren (#178)
+
+- Neue Sperren-Logik: Wird eine Person **händisch** an einem Tag eingetragen, an dem
+  sie eigentlich gesperrt ist (persönliche Sperre, „Generell verhindert", Verfügbarkeit),
+  bleibt der Eintrag bestehen und die Person wird **nicht mehr durchgestrichen**.
+  Die **Warnung** bleibt sichtbar (MAN-Badge + Hinweistext) (Issue #178).
+- Kandidatenliste im Tages-Detail: gesperrte Personen sind wieder wählbar (mit
+  Warnhinweis, weiter hinten sortiert) statt hart ausgefiltert.
+- Morgen-Alarm: manuell übersteuerte Sperren gelten nicht mehr als Notfall.
+- `manualOverride` wird bei `creditShift` gesetzt; automatisch generierte Einträge
+  an gesperrter Person bleiben weiterhin harter Konflikt.
+- Issue-Hygiene: #60, #61, #68 geschlossen (bereits in v4.3.0/v4.4.1 erledigt).
+- Issue-Kategorien dokumentiert (`qa/issues/kategorien.md`).
+
+### v4.5.1 · 2026-12-13 – Planungs-Batch: Reparaturmodus, Vertretungs-Regeln, Pausenregel
+
+- **#80 Reparaturmodus** (neuer Generierungs-Modus): Nur offene/konfliktbehaftete Tage
+  im Zeitraum werden neu besetzt, alle anderen Einträge bleiben unangetastet.
+- **#79 Vertretungsvorschläge nach allen Regeln**: Rangliste beachtet jetzt zusätzlich
+  die Wochen-Regel (Fallback-Hinweis) und die Monats-Fairness.
+- **#83 Pausenregel**: Neue Einstellung „Mindestpause zwischen Diensten" (0–3 Schultage,
+  weiche Regel mit Warn-Badge).
+- VERSION 4.5.1, Tests weiterhin grün.
+
+### v4.6.0 · 2026-12-13 – Besetzungs-Regeln (#69/#76/#77)
+
+- **#76 Mindestbesetzung**: Neue Einstellung „Min. Personen pro Dienst" (1 bis
+  Soll-Besetzung), Unterbesetzung markiert weiterhin, blockiert aber nicht.
+- **#77 Maximalbesetzung**: `maxShift` ist jetzt harte Grenze inkl. Springer & Azubis.
+- **#69 Ausgleichsplanung**: Ergänzungs-Pool wird nach Ist-Belastung sortiert –
+  unterbelastete Personen werden bei der Auffüllung bevorzugt.
+
+### v4.6.1 · 2026-12-13 – Planungsvorschau (#70)
+
+- Neuer „Vorschau"-Button im Dashboard: Prognose-Dialog vor der Generierung mit
+  offenen Tagen, Plätzen und **Fairness-Score**; Pro-Person-Delta, Sprung direkt
+  zu „Plan generieren".
+
+### v4.6.2 · 2026-12-14 – Hotfix: Ladereihenfolge & leere Tabs
+
+- `openExport`/`openPanicModal` waren beim Skript-Load der Screen-Module noch nicht
+  definiert → ReferenceErrors brachen die Initialisierungskette ab und der
+  Einstellungs-Tab blieb leer.
+- Fix: Late-Binding über `window.openExport` / `window.openPanicModal`
+  (export.js, settings.js, events.js, stats.js, bulk.js, generate.js).
+- Verifiziert im headless Browser: 0 Konsolenfehler, alle 5 Tabs füllen sich,
+  Morgen-Notfall & Planungsvorschau öffnen, Einstellungs-Stepper reagieren.

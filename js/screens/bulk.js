@@ -85,7 +85,7 @@ function bulkFillDays(keys) {
   // Bestehende Tage prüfen: Verstöße gegen harte Regeln (Sperrtage, Abwesenheit, AUSB-Pflicht)
   const conflicts = existing.filter(k => {
     const e = evaluate(parse(k));
-    return e && (e.status === 'bad' || (Array.isArray(e.hit) && e.hit.length));
+    return e && (e.status === 'bad' || (!e.manualOverride && (Array.isArray(e.hit) && e.hit.length)));
   });
   const commitFill = (fillKeys, preview) => {
     if (window.SaniUndo) window.SaniUndo.pushUndo(`Vollbelegung (${fillKeys.length} Tage)`);
@@ -165,7 +165,7 @@ function bulkSwapDay(k) {
       return [...cnt.entries()].filter(([, n]) => n > 1);
     };
     const dupes = [...new Set([weekKey(parse(a)), weekKey(parse(b))])].flatMap(weekCheck);
-    const conflictsAfter = [badA, badB].filter(e => e.status === 'bad' || (e.hit && e.hit.length));
+    const conflictsAfter = [badA, badB].filter(e => e.status === 'bad' || (e.hit && e.hit.length && !e.manualOverride));
     if (!conflictsAfter.length && !dupes.length) {
       save(); renderAll(); toast(`Tage getauscht: ${fmtS(parse(a))} ↔ ${fmtS(parse(b))}`);
       icons(); return;
@@ -286,16 +286,22 @@ function rankDayCandidates(d, info) {
     const wouldHaveAusb = hasAusb || x.ausb;
     const teamLoad = counts.get(x.id) || 0;
     const weekHit = weekLoad.get(x.id) || 0;
-    const score = (wouldHaveAusb ? 1000 : -1000) + (prefMatch ? 250 : 0) - (incompatible ? 500 : 0) - x.total * 12 - teamLoad * 30 - weekHit * 400 + (x.springer ? 5 : 0);
+    // Issue #178: Gesperrte Personen bleiben waehlbar (manueller Nachtrag uebersteuert die Sperre),
+    // bekommen aber eine sichtbare Warnung und landen weiter hinten in der Liste.
+    const isBlocked = blocked.has(x.id);
+    const score = (wouldHaveAusb ? 1000 : -1000) + (prefMatch ? 250 : 0) - (incompatible ? 500 : 0) - x.total * 12 - teamLoad * 30 - weekHit * 400 + (x.springer ? 5 : 0) - (isBlocked ? 2000 : 0);
     const reasons = [x.ausb ? 'AUSB' : x.quali === 'ausbildung' ? (prefMatch ? 'Azubi · Wunschteam' : 'Azubi') : 'Helfer', `${x.total} Dienste`];
+    if (isBlocked) reasons.push('an dem Tag eigentlich verhindert (Eintrag übersteuert die Sperre)');
     if (incompatible) reasons.push('Wunschteam passt nicht');
     if (!wouldHaveAusb) reasons.push('AUSB im Team fehlt');
     if (weekHit) reasons.push('diese Woche schon dran');
     if (teamLoad >= fairShare) reasons.push('Monats-Kontingent erreicht');
     return { x, score, reasons };
   };
-  const pool = members.filter(x => x.available && !blocked.has(x.id) && !assigned.has(x.id));
-  const strict = pool.filter(x => !weekLoad.get(x.id) && (counts.get(x.id) || 0) < fairShare);
+  // Issue #178: Gesperrte Personen werden nicht mehr hart ausgefiltert – sie sind
+  // waehlbar (mit Warnung), stehen aber ganz hinten.
+  const pool = members.filter(x => x.available && !assigned.has(x.id));
+  const strict = pool.filter(x => !blocked.has(x.id) && !weekLoad.get(x.id) && (counts.get(x.id) || 0) < fairShare);
   // Fallback: Wenn die harten Filter niemanden übrig lassen, wieder alle anzeigen (mit Begründung)
   return (strict.length ? strict : pool).map(build)
     .sort((a, b) => b.score - a.score || fullName(a.x).localeCompare(fullName(b.x), 'de'));
@@ -324,7 +330,7 @@ function renderDetail() {
     const editable = !!(info && plan[iso(d)]);
     html += `
       <div class="note"><i data-lucide="${icon}" style="color:${color}"></i><span>${esc(info.note)}</span></div>
-      <div class="team">${info.team.length ? info.team.map(id => m(id) ? `<span class="chip-person ${info.hit.includes(id) ? 'hit' : ''}">${av(m(id))}${esc(short(m(id)))}${info.extra?.includes(id) ? ' <span class="badge spr">SPR</span>' : ''}${m(id).ausb ? ' <span class="badge">AUSB</span>' : ''}${isSickOn(id, d) ? ' <span class="badge warn">KRANK</span>' : ''}${editable ? `<button class="icon-btn del chip-rm" data-rm-person="${id}" title="${esc(fullName(m(id)))} aus diesem Dienst entfernen" aria-label="${esc(fullName(m(id)))} aus diesem Dienst entfernen"><i data-lucide="x"></i></button>` : ''}</span>` : '').join('') : '<span class="muted-s">Noch niemand eingeteilt</span>'}</div>`;
+      <div class="team">${info.team.length ? info.team.map(id => m(id) ? `<span class="chip-person ${info.hit.includes(id) && !info.manualOverride ? 'hit' : ''}">${av(m(id))}${esc(short(m(id)))}${info.extra?.includes(id) ? ' <span class="badge spr">SPR</span>' : ''}${m(id).ausb ? ' <span class="badge">AUSB</span>' : ''}${isSickOn(id, d) ? ' <span class="badge warn">KRANK</span>' : ''}${info.manualOverride && info.overrideIds?.includes(id) ? ' <span class="badge warn" title="Manueller Nachtrag übersteuert die persönliche Sperre">MAN</span>' : ''}${editable ? `<button class="icon-btn del chip-rm" data-rm-person="${id}" title="${esc(fullName(m(id)))} aus diesem Dienst entfernen" aria-label="${esc(fullName(m(id)))} aus diesem Dienst entfernen"><i data-lucide="x"></i></button>` : ''}</span>` : '').join('') : '<span class="muted-s">Noch niemand eingeteilt</span>'}</div>`;
   }
   if (curMode.key !== 'free') {
     const candidates = rankDayCandidates(d, info);

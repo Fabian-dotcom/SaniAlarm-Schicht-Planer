@@ -290,6 +290,7 @@ function creditShift(ids, d, isTeam = false, teamId = null) {
     plan[k] = {
       team: [...ids],
       mark: k >= iso(TODAY), // zukünftige manuelle Einträge vor Plan-Neugenerierung schützen
+      manualOverride: true, // Issue #178: händischer Nachtrag übersteuert persönliche Sperren
       teamId: isTeam ? teamId : null,
       extra: [],
       status: 'ok',
@@ -307,6 +308,8 @@ function creditShift(ids, d, isTeam = false, teamId = null) {
     // Händischer Nachtrag schützt den Tag immer vor Überschreibung – auch wenn der
     // Tag vorher vom Algorithmus gesetzt wurde (händisch > Algorithmus).
     if (k >= iso(TODAY)) plan[k].mark = true;
+    // Issue #178: Händisch hinzugefügte Personen übersteuern ihre persönliche Sperre
+    plan[k].manualOverride = true;
   }
 
   // 2. Zähler der Personen erhöhen
