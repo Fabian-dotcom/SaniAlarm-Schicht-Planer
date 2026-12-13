@@ -37,7 +37,7 @@
     || (m.ausb && m.quali !== 'helfer'));
 
   /* Strafkosten: Sperrtage haben keine Kosten, weil sie gar nicht erst in der Domäne vorkommen */
-  const PEN = { wd: 20, week: 60, weekHard: 400, fm: 80, sprWeek: 30, sprOnly: 40, missing: 150, none: 1000, extra: 2 };
+  const PEN = { wd: 20, week: 60, weekHard: 400, fm: 80, sprWeek: 30, sprOnly: 40, missing: 150, none: 1000, extra: 2, overMax: 500 };
   const LABEL = {
     wd: 'Wochentag-Regel gelockert',
     week: 'Wochen-Limit gelockert',
@@ -334,7 +334,9 @@
           ...day.traineePool.filter(s => !team.includes(s.id)).map(s => ({ s, kind: 'trainee' })),
           ...day.springers.filter(s => !team.includes(s.id) && !isAusb(s) && !isTrainee(s)).map(s => ({ s, kind: 'spr' })),
         ];
-        const need = curPer - team.length;
+        const maxShift = Math.max(day.per, (settings.maxShift || day.per + 2));
+        const need = Math.max(0, curPer - team.length);
+        const avgLoad = members.reduce((a, x) => a + (x.total || 0), 0) / (members.length || 1);
         const fillUp = (limit, allowTraineeBonus) => {
           const usedWeek = id => get(U.spr, id + '|' + day.wk) > 0;
           // Trainee-Duos (2 Trainees mit gleicher team-ID) haben „Lieblingspartner":
@@ -440,14 +442,19 @@
           return taken;
         };
         let filled = 0;
-        // Azubi-Anbindung: Trainees bevorzugt an Teams mit genug freiem Platz
-        // (ganze 2er-Gruppe braucht z. B. 2 freie Plätze neben dem erfahrenen Team).
+        // Issue #77: maxShift ist eine Harte Grenze (inkl. Springer & Azubis)
         const roomFor = Math.max(0, day.maxShift - team.length);
         if (need > 0) filled = fillUp(Math.min(need, roomFor), true);
         else if (day.traineePool.length) filled = fillUp(Math.min(2, roomFor), true);
         else if (day.ausbSpringers.length) filled = fillUp(Math.min(1, roomFor), false);
         if (need > 0 && filled < need) missing = need - filled;
+        // Issue #76: minPerShift als harte Untergrenze – weniger als minPerShift Personen
+        // machen den Tag deutlich teurer als nur unter der Soll-Besetzung zu bleiben.
+        const minPer = Math.min(settings.minPerShift || 1, curPer);
+        if (team.length + filled < minPer) missing += (minPer - (team.length + filled)) * 2;
         cost += missing * PEN.missing;
+        // Issue #77: Überschreiten von maxShift wird stark bestraft (Fallback, sollte durch roomFor nicht passieren)
+        if (team.length + filled > day.maxShift) cost += (team.length + filled - day.maxShift) * PEN.overMax;
         // Fairness: durchschnittlicher P_i-Score des Teams (dezent skaliert, Regelkosten dominieren)
         if (prefSkipped && !viol.includes('pref')) { viol.push('pref'); cost += PEN.extra; reasonCodes.add('pref'); }
         for (const code of viol) if (!reasonCodes.has(code)) reasonCodes.add(code);

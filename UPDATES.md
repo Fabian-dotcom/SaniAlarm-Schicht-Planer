@@ -199,17 +199,19 @@ die native Android-App (3.x) und die Web-App (4.x).
 
 ### v4.6.0 · 2026-12-13 – Besetzungs-Regeln (#69/#76/#77)
 
-- **#76 Mindestbesetzung**: Neue Einstellung „Min. Personen pro Dienst” (1 bis
-  Soll-Besetzung), Unterbesetzung markiert weiterhin, blockiert aber nicht.
-- **#77 Maximalbesetzung**: `maxShift` ist jetzt harte Grenze inkl. Springer & Azubis.
+- **#76 Mindestbesetzung**: Neue Einstellung „Min. Personen pro Dienst" (1 bis
+  Soll-Besetzung). Darunter wird der Tag mit doppelter Unterbesetzungs-Strafe belegt –
+  Unterbesetzung markiert weiterhin, blockiert aber nicht.
+- **#77 Maximalbesetzung**: `maxShift` ist jetzt harte Grenze inkl. Springer & Azubis;
+  Überschreiten wird mit `PEN.overMax = 500` massiv bestraft (Fallback-Mechanismus).
 - **#69 Ausgleichsplanung**: Ergänzungs-Pool wird nach Ist-Belastung sortiert –
   unterbelastete Personen werden bei der Auffüllung bevorzugt.
 
 ### v4.6.1 · 2026-12-13 – Planungsvorschau (#70)
 
-- Neuer „Vorschau”-Button im Dashboard: Prognose-Dialog vor der Generierung mit
+- Neuer „Vorschau"-Button im Dashboard: Prognose-Dialog vor der Generierung mit
   offenen Tagen, Plätzen und **Fairness-Score**; Pro-Person-Delta, Sprung direkt
-  zu „Plan generieren”.
+  zu „Plan generieren".
 
 ### v4.6.2 · 2026-12-14 – Hotfix: Ladereihenfolge & leere Tabs
 

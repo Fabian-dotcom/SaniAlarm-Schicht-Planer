@@ -33,6 +33,8 @@ const DEFAULT_SHIFT_TIME = '09:30 – 09:50';
 const DEFAULT_SETTINGS = { perShift: 2, fair: true, weekday: true, friMon: true, notify: true, me: 0,
   // Issue #83: Mindestabstand zwischen Diensten desselben Teams (0 = aus, sonst Schultage)
   minDaysBetween: 0,
+  // Issue #76: Harte Mindestbesetzung pro Dienst (Standard = perShift, also normale Logik)
+  minPerShift: 1,
   // Saniraum (optional, additiv): fehlt das Feld, gilt DEFAULT_LOCATION. Alte Exporte bleiben gültig.
   room: { name: 'Sanitätsraum', building: 'B', floor: '0', number: '14' },
   // Fairness-Engine: Gewichte des Multi-Faktor-Scores P_i = wF*F + wR*R + wS*S + wK*K + wT*T
