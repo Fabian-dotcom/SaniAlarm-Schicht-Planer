@@ -125,6 +125,7 @@ const fairnessOf = SS.fairness;
 /* ---------- State ---------- */
 let members = [], blocks = [], plan = {}, einsaetze = [], settings = { ...DEFAULT_SETTINGS };
 let dayModes = {}, inventory = { ...DEFAULT_INVENTORY };
+let holidays = []; // Issue #102: [{ id, title, from, to }] – Ferien-/Feiertagszeiträume
 let agAttendance = {};  // { 'YYYY-MM-DD': [memberIds] } – AG-Treffen-Strichliste
 // Krankmeldungen: [{ id, from, to, note }] – kurzfristige Erkrankung einer Person
 // Anders als Sperrtage nicht manuell als Block, sondern über das Morgen-Notfall-Modul erfasst.
@@ -185,7 +186,7 @@ function snapshot(kind = 'all') {
   // Standard-Komplett-Backup (.saniteam)
   return { app: 'SaniAlarm', format: 'saniteam', type: 'all', version: 2, exportedAt: ts, ...meta(),
     members: members.map(({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali, ausbildungsStatus, ausbildungsDatum, kontakt, ausbilderTeams, ausbilderTeamLabels, ausbilderTeamPrefs, ausbilderTeamsSpecified, wishPartners }) => ({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsStatus: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsDatum: ausbildungsDatum || null, kontakt: kontakt || '', ausbilderTeams: ausbilderTeams || [], ausbilderTeamLabels: ausbilderTeamLabels || [], ausbilderTeamPrefs: ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!ausbilderTeamsSpecified, wishPartners: wishPartners || [] })),
-    blocks, plan, history: einsaetze, settings, dayModes, inventory, agAttendance, sickLeaves };
+    blocks, plan, history: einsaetze, settings, dayModes, inventory, agAttendance, sickLeaves, holidays };
 }
 
 function detectFormat(data) {
@@ -239,6 +240,8 @@ function restore(data, options = {}) {
     if (data.dayModes && typeof data.dayModes === 'object') {
       dayModes = { ...data.dayModes };
     }
+    // Issue #102: Ferien-/Feiertage (abwärtskompatibel – fehlen sie, bleibt [])
+    if (Array.isArray(data.holidays)) holidays = data.holidays;
   }
 
   if (mode === 'all' || mode === 'log') {
@@ -501,8 +504,16 @@ function swapIntoShift(dayKey, newId) {
 /* ---------- Tages-Modi Helfer ---------- */
 function getDayMode(d) {
   const k = iso(d);
+  // Issue #102: Ferien-/Feiertagszeiträume überschreiben den Tages-Modus automatisch
+  const hol = (typeof holidays !== 'undefined') && holidays.find(h => h.from <= k && k <= (h.to || h.from));
+  if (hol) return DAY_MODES.free;
   const m = dayModes[k] || 'normal';
   return DAY_MODES[m] || DAY_MODES.normal;
+}
+// Aktive Ferien-/Feiertagszeiträume als Liste (für die UI)
+function holidayOn(d) {
+  const k = iso(d);
+  return (typeof holidays !== 'undefined') && holidays.find(h => h.from <= k && k <= (h.to || h.from)) || null;
 }
 function setDayMode(d, modeKey) {
   const k = iso(d);

@@ -1,7 +1,7 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.7.0",
+  "version": "4.7.1",
   "build": "2026.12.14",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
@@ -95,6 +95,12 @@
       "version": "4.7.0",
       "epoch": "web-app",
       "note": "Personen-Batch: Status aktiv/pausiert/ausgetreten (#93), Ein-/Austrittsdatum (#94), automatische inaktiv-Erkennung (#101), Status-Verlauf im Profil (#88)",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.7.1",
+      "epoch": "web-app",
+      "note": "Ferien/Feiertage (#102): Zeitraeume pflegbar (Karte Sperrtage), setzen Tage automatisch auf Schulfrei, Solver plant 0 Dienste; Export in .saniteam",
       "since": "2026-12"
     }
   ]

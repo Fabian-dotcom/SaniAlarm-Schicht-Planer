@@ -243,3 +243,12 @@ die native Android-App (3.x) und die Web-App (4.x).
 - **#88 Profil-Verlauf**: Statuswechsel werden protokolliert (`statusLog`) und im
   Mitglieder-Profil als eigene Verlaufsliste angezeigt.
 - VERSION 4.7.0, alle Tests grün (Solver 21, Manual-Override 3).
+
+### v4.7.1 · 2026-12-14 – Ferien & Feiertage (#102)
+
+- Neue Karte „Ferien & Feiertage" in der Sperrtage-Liste: Zeiträume (Von/Bis,
+  Einzeltage für Feiertage) mit Bezeichnung anlegen und löschen.
+- Tage im Ferien-Zeitraum werden **automatisch als Schulfrei** behandelt
+  (`getDayMode` → free): kein regulärer Dienst, Fairness-Zähler neutral.
+- Der Solver plant 0 Dienste in Ferien-Zeiträumen (browser-verifiziert).
+- Ferien werden im `.saniteam`-Backup mitgeführt (abwärtskompatibel).

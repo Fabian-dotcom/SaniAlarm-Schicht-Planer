@@ -367,7 +367,42 @@ function renderDetail() {
 
 function renderBlockList() {
   const list = blocks.filter(b => b.to >= iso(TODAY)).sort((a, b) => a.from < b.from ? -1 : 1).slice(0, 8);
-  $('#blockList').innerHTML = list.map(blockRow).join('') || '<p class="muted">Keine anstehenden Sperrtage.</p>';
+  // Issue #102: Ferien-/Feiertagszeiträume unter den Sperrtagen pflegen
+  const hols = [...(holidays || [])].filter(h => (h.to || h.from) >= iso(TODAY)).sort((a, b) => a.from < b.from ? -1 : 1);
+  const holHtml = `<div class="sub-h" style="margin-top:12px">Ferien &amp; Feiertage <small>${hols.length}</small></div>
+    ${hols.map(h => `<div class="block-row"><div class="t"><span>${esc(h.title || 'Ferien')}</span><small>${fmtS(parse(h.from))}${h.to && h.to !== h.from ? ' – ' + fmtS(parse(h.to)) : ''} · automatisch dienstfrei</small></div>
+      <button class="icon-btn del" data-del-holiday="${h.id}" aria-label="${esc(h.title || 'Ferien')} löschen"><i data-lucide="trash-2"></i></button></div>`).join('') || '<p class="muted">Keine Ferien eingetragen – Schultage gelten nach Kalender.</p>'}
+    <button class="btn ghost wide" id="addHoliday" style="margin-top:8px"><i data-lucide="palmtree"></i>Ferien/Feiertag eintragen</button>`;
+  $('#blockList').innerHTML = list.map(blockRow).join('') + holHtml || '<p class="muted">Keine anstehenden Sperrtage.</p>';
+  $('#addHoliday').onclick = openHolidayModal;
+  $$('[data-del-holiday]').forEach(b => b.onclick = () => {
+    holidays = holidays.filter(h => h.id !== +b.dataset.delHoliday);
+    save(); renderAll(); toast('Ferien-Zeitraum gelöscht');
+  });
+}
+
+/* ---------- Issue #102: Ferien-/Feiertags-Zeitraum anlegen ---------- */
+function openHolidayModal() {
+  const draft = { title: '', from: iso(TODAY), to: iso(TODAY) };
+  openModal(`<h3 id="mTitle"><i data-lucide="palmtree" style="vertical-align:-3px"></i> Ferien / Feiertag eintragen</h3>
+    <p class="lead">Alle Schultage im Zeitraum werden automatisch als „Schulfrei" behandelt: kein regulärer Dienst, Fairness-Zähler bleiben neutral, der Solver plant diese Tage nicht.</p>
+    <label><span class="form-label">Bezeichnung</span><input class="inp" id="hTitle" placeholder="z. B. Weihnachtsferien, Ostermontag" autocomplete="off"></label>
+    <div class="form-row" style="margin-top:10px">
+      <label>Von<input class="inp" type="date" id="hFrom" value="${draft.from}"></label>
+      <label>Bis<input class="inp" type="date" id="hTo" value="${draft.to}"></label>
+    </div>
+    <p class="muted-s" style="margin-top:8px">Einzeltag (z. B. Feiertag) einfach Von = Bis setzen.</p>
+    <div class="modal-actions"><button class="btn ghost" data-close>Abbrechen</button><button class="btn primary" id="hSave"><i data-lucide="check"></i>Eintragen</button></div>`);
+  $('#hFrom').onchange = () => { if ($('#hTo').value < $('#hFrom').value) $('#hTo').value = $('#hFrom').value; };
+  $('#hTo').onchange = () => { if ($('#hTo').value < $('#hFrom').value) $('#hFrom').value = $('#hTo').value; };
+  $('#hSave').onclick = () => {
+    const title = ($('#hTitle').value || '').trim() || 'Ferien';
+    const from = $('#hFrom').value, to = $('#hTo').value || from;
+    if (!from || !to || from > to) { toast('Bitte einen gültigen Zeitraum wählen', true); return; }
+    holidays = [...(holidays || []), { id: Date.now(), title, from, to }];
+    save(); renderAll(); closeModal();
+    toast(`${title} eingetragen – Tage sind jetzt dienstfrei`);
+  };
 }
 function renderLoad() {
   const y = viewMonth.getFullYear(), mo = viewMonth.getMonth();
