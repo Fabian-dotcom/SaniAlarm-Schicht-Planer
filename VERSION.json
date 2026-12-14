@@ -1,7 +1,7 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.6.2",
+  "version": "4.7.0",
   "build": "2026.12.14",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
@@ -89,6 +89,12 @@
       "version": "4.6.2",
       "epoch": "web-app",
       "note": "Hotfix: Late-Binding fuer openExport/openPanicModal – Load-Crash beendet, Einstellungs-Tab fuellt wieder",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.7.0",
+      "epoch": "web-app",
+      "note": "Personen-Batch: Status aktiv/pausiert/ausgetreten (#93), Ein-/Austrittsdatum (#94), automatische inaktiv-Erkennung (#101), Status-Verlauf im Profil (#88)",
       "since": "2026-12"
     }
   ]

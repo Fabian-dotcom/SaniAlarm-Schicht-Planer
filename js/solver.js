@@ -35,6 +35,8 @@
     || m.inAusbildung === true || m.trainee === true || m.azubi === true || m.isTrainee === true;
   const isAusb = m => !isTrainee(m) && (m.quali === 'ausb' || m.ausbildungsStatus === 'ausb'
     || (m.ausb && m.quali !== 'helfer'));
+  // Issue #93: pausiert/ausgetreten = nicht disponibel (auch wenn available zufällig true ist)
+  const deployable = m => !!m && m.status !== 'pausiert' && m.status !== 'ausgetreten' && m.available !== false;
 
   /* Strafkosten: Sperrtage haben keine Kosten, weil sie gar nicht erst in der Domäne vorkommen */
   const PEN = { wd: 20, week: 60, weekHard: 400, fm: 80, sprWeek: 30, sprOnly: 40, missing: 150, none: 1000, extra: 2, overMax: 500 };
@@ -195,18 +197,18 @@
       day.sick = sickSet(day.d, o.sickLeaves);
       const isOut = id => day.blocked.has(id) || day.sick.has(id);
       day.cands = teams.map(t => ({
-        t, usable: t.ids.filter(id => { const m = byId.get(id); return m.available && !isOut(id); })
+        t, usable: t.ids.filter(id => { const m = byId.get(id); return m.available && !isOut(id) && deployable(m); })
       })).filter(c => c.usable.length && c.usable.some(id => byId.get(id).ausb)).map(c => {
         if (c.usable.length > day.per) {            // Team größer als Soll-Besetzung: AUSB + wenig belastete zuerst
           c.usable = [...c.usable].sort((a, b) => (byId.get(b).ausb - byId.get(a).ausb) || byId.get(a).total - byId.get(b).total).slice(0, day.per);
         }
         return c;
       });
-      day.springers = members.filter(m => m.springer && m.available && !isOut(m.id));
+      day.springers = members.filter(m => m.springer && m.available && !isOut(m.id) && deployable(m));
       // Ausgebildete ohne festes Team helfen als Ausb-Springer zwischen Präferenz-Teams
-      day.ausbSpringers = members.filter(m => isAusb(m) && !isTrainee(m) && m.team == null && m.available && !isOut(m.id) && !m.springer);
+      day.ausbSpringers = members.filter(m => isAusb(m) && !isTrainee(m) && m.team == null && m.available && !isOut(m.id) && !m.springer && deployable(m));
       // Trainee-Pool: Auszubildende ohne festes Team, für Mentoring-Dienste
-      day.traineePool = members.filter(m => isTrainee(m) && m.available && !isOut(m.id));
+      day.traineePool = members.filter(m => isTrainee(m) && m.available && !isOut(m.id) && deployable(m));
       day.maxShift = Math.max(day.per, (settings.maxShift || day.per + 2));
     });
 

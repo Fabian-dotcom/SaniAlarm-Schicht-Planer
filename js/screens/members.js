@@ -19,6 +19,8 @@ function renderMembers() {
   $('#memCount').textContent = `(${members.length})`;
   $('#resultInfo').textContent = `${list.length} Treffer · ${list.filter(x => x.available).length} verfügbar`;
   const badges = x => (memberQuali(x) === 'ausb' ? '<span class="badge">AUSB</span>' : '') + (memberQuali(x) === 'ausbildung' ? '<span class="badge warn">AZUBI</span>' : '') + (x.springer ? '<span class="badge spr">SPR</span>' : '')
+    + (x.status === 'pausiert' ? '<span class="badge warn">PAUSE</span>' : '')
+    + (x.status === 'ausgetreten' ? '<span class="badge" style="background:var(--red)">AUSGETRETEN</span>' : '')
     + (isSickOn(x.id) ? '<span class="badge warn">KRANK</span>' : '')
     + (teamMates(x).length && !teamHasAusb([x.id, ...teamMates(x).map(y => y.id)]) ? '<span class="badge warn">TEAM!</span>' : '');
   const th = (k, label) => `<th><button data-sort="${k}" aria-label="Sortieren nach ${label}">${label}${sortKey === k ? `<i data-lucide="${sortDir > 0 ? 'arrow-up' : 'arrow-down'}" style="width:13px;height:13px"></i>` : ''}</button></th>`;
@@ -31,6 +33,14 @@ function renderMembers() {
         <button class="icon-btn del" data-del-member="${x.id}" aria-label="${esc(fullName(x))} löschen"><i data-lucide="trash-2"></i></button></div></td></tr>`).join('')
       : `<tr><td colspan="9"><div class="empty-state">Keine Mitglieder gefunden.</div></td></tr>`) + '</tbody>';
   $$('#memTable [data-profile]').forEach(el => el.onclick = () => openMemberProfile(+el.dataset.profile));
+  // Issue #101: sanfter Hinweis auf automatisch erkannte inaktive Personen
+  const inact = inactiveMembers();
+  const panel = $('#teamPanel');
+  if (panel && inact.length && !panel.dataset.inactShown) {
+    panel.dataset.inactShown = '1';
+    panel.insertAdjacentHTML('afterbegin', `<div class="alert info" style="margin-bottom:10px"><i data-lucide="user-clock"></i><span><b>${inact.length} Person(en) ohne aktuellen Dienst</b> (seit >90 Tagen nichts geplant): ${inact.map(x => esc(x.first)).join(', ')}. <button class="btn small ghost" id="inactReview" style="margin-left:6px">Prüfen</button></span></div>`);
+    $('#inactReview').onclick = () => openMemberProfile(inact[0].id);
+  }
   renderTeams(); icons();
 }
 function renderTeams() {
@@ -64,6 +74,7 @@ function openMember(id) {
         // Datum, Kontakt, Springer, Verfügbarkeit) – sonst stehen beim Bearbeiten nur Leeren.
         return { id: x.id, first: x.first || '', last: x.last || '', cls: x.cls || '',
           ausb: !!x.ausb, springer: !!x.springer, available: x.available !== false,
+          status: x.status || 'aktiv', joinDate: x.joinDate || null, leaveDate: x.leaveDate || null, statusLog: Array.isArray(x.statusLog) ? [...x.statusLog] : [],
           quali: x.quali || x.ausbildungsStatus || (x.inAusbildung === true ? 'ausbildung' : (x.ausb ? 'ausb' : 'helfer')),
           ausbildungsStatus: x.ausbildungsStatus || x.quali || (x.inAusbildung === true ? 'ausbildung' : (x.ausb ? 'ausb' : 'helfer')),
           ausbilderTeams: x.ausbilderTeams || [], ausbilderTeamLabels: x.ausbilderTeamLabels || [],
@@ -101,6 +112,16 @@ function openMember(id) {
             ${['1','2','3','4'].map(k => `<option value="${k}" ${mdraft.stufeKlasse.klasse === k ? 'selected' : ''}>${k}</option>`).join('')}
           </select><i data-lucide="chevron-down"></i></span></label></div>
       ${sw('available', 'Verfügbar', 'Aus = krank/abwesend, wird nicht eingeplant')}
+      <div class="set-row"><span>Status<small>pausiert/ausgetreten = nicht disponibel (#93)</small></span>
+        <div class="select"><select id="mStatus">
+          <option value="aktiv" ${(mdraft.status || 'aktiv') === 'aktiv' ? 'selected' : ''}>Aktiv</option>
+          <option value="pausiert" ${mdraft.status === 'pausiert' ? 'selected' : ''}>Pausiert</option>
+          <option value="ausgetreten" ${mdraft.status === 'ausgetreten' ? 'selected' : ''}>Ausgetreten</option>
+        </select><i data-lucide="chevron-down"></i></div></div>
+      <div class="set-row"><span>Eintritt am<small>seit wann dabei (#94)</small></span>
+        <input class="inp" type="date" id="mJoinDate" style="max-width:170px" value="${mdraft.joinDate || ''}"></div>
+      ${mdraft.status === 'ausgetreten' ? `<div class="set-row"><span>Austritt am<small>Abgangsdatum (#94)</small></span>
+        <input class="inp" type="date" id="mLeaveDate" style="max-width:170px" value="${mdraft.leaveDate || ''}"></div>` : ''}
       ${sw('ausb', 'Ausgebildet (AUSB)', 'Sanitätsausbildung abgeschlossen – jedes Team braucht mindestens eine Person')}
       ${sw('springer', 'Springer', 'Springt bei Unterbesetzung ein')}
       <div class="set-row"><span>Qualifikation<small>AUSB / In Ausbildung / Helfer</small></span>
@@ -143,6 +164,9 @@ function openMember(id) {
     };
     $('#mStufe').onchange = e => { mdraft.stufeKlasse.stufe = e.target.value; syncKlasseVisibility(); };
     const mq = $('#mQuali'); if (mq) mq.onchange = e => { mdraft.quali = e.target.value; };
+    const ms = $('#mStatus'); if (ms) ms.onchange = e => { mdraft.status = e.target.value; draw(); };
+    const mj = $('#mJoinDate'); if (mj) mj.onchange = e => { mdraft.joinDate = e.target.value || null; };
+    const ml = $('#mLeaveDate'); if (ml) ml.onchange = e => { mdraft.leaveDate = e.target.value || null; };
     const mad = $('#mAusbDatum'); if (mad) mad.onchange = e => { mdraft.ausbildungsDatum = e.target.value || null; };
     const mk = $('#mKontakt'); if (mk) mk.oninput = e => { mdraft.kontakt = e.target.value; };
     $('#mKlasse').onchange = e => { mdraft.stufeKlasse.klasse = e.target.value; };
@@ -173,7 +197,7 @@ function openMember(id) {
       // Klasse im Format "Stufe-Klasse" (z. B. 10-2) bzw. nur Stufe bei Q1-Q4
       const cls = isQ ? stufe.toLowerCase() : `${stufe}-${klasse}`.toLowerCase();
       const qualiVal = $('#mQuali')?.value || mdraft.quali || (mdraft.ausb ? 'ausb' : 'helfer');
-      const cleanData = { ...mdraft, first, last: last || '-', cls, quali: qualiVal, ausbildungsStatus: qualiVal, inAusbildung: qualiVal === 'ausbildung', ausb: qualiVal === 'ausb', ausbilderTeams: mdraft.ausbilderTeams || [], ausbilderTeamLabels: mdraft.ausbilderTeamLabels || [], ausbilderTeamPrefs: mdraft.ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!mdraft.ausbilderTeamsSpecified, ausbildungsDatum: qualiVal === 'ausb' ? ($('#mAusbDatum')?.value || mdraft.ausbildungsDatum || null) : null, kontakt: ($('#mKontakt')?.value ?? mdraft.kontakt ?? ''), wishPartners: Array.isArray(mdraft.wishPartners) ? [...mdraft.wishPartners] : [] };
+      const cleanData = { ...mdraft, first, last: last || '-', cls, quali: qualiVal, ausbildungsStatus: qualiVal, inAusbildung: qualiVal === 'ausbildung', ausb: qualiVal === 'ausb', ausbilderTeams: mdraft.ausbilderTeams || [], ausbilderTeamLabels: mdraft.ausbilderTeamLabels || [], ausbilderTeamPrefs: mdraft.ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!mdraft.ausbilderTeamsSpecified, ausbildungsDatum: qualiVal === 'ausb' ? ($('#mAusbDatum')?.value || mdraft.ausbildungsDatum || null) : null, kontakt: ($('#mKontakt')?.value ?? mdraft.kontakt ?? ''), wishPartners: Array.isArray(mdraft.wishPartners) ? [...mdraft.wishPartners] : [], status: $('#mStatus')?.value || mdraft.status || 'aktiv', joinDate: $('#mJoinDate')?.value || mdraft.joinDate || null, leaveDate: mdraft.status === 'ausgetreten' ? ($('#mLeaveDate')?.value || mdraft.leaveDate || null) : null };
       const saved = upsertMember(cleanData, id);
       renderAll();
       if (id == null) { toast(`${saved.first} angelegt`); openMember(saved.id); } else { closeModal(); toast('Änderungen gespeichert'); }

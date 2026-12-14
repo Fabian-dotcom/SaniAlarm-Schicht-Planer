@@ -228,3 +228,18 @@ die native Android-App (3.x) und die Web-App (4.x).
 - Verifiziert im headless Browser: 0 Konsolenfehler, alle 5 Tabs füllen sich,
   Morgen-Notfall & Planungsvorschau öffnen, Einstellungs-Stepper reagieren.
 - VERSION 4.6.2.
+
+### v4.7.0 · 2026-12-14 – Personen-Batch: Status, Eintritt, Inaktiv-Erkennung
+
+- **#93 Personen-Status**: Neues Feld „Aktiv / Pausiert / Ausgetreten" im Mitglieds-
+  Editor. Pausierte und ausgetretene Personen sind nicht disponibel – der Solver
+  (`deployable()`), Springer- und Trainee-Pools sowie das Notfall-Modul ignorieren sie.
+  Badges PAUSE/AUSGETRETEN in der Kartei und im Profil.
+- **#94 Ein-/Austrittsdatum**: „Eintritt am" wird beim Anlegen automatisch gesetzt
+  (nachträglich änderbar); Austritt wird beim Status „Ausgetreten" erfasst und im
+  Profil angezeigt („dabei seit …").
+- **#101 Inaktiv-Erkennung**: Automatischer Hinweis in der Kartei, wenn eine verfügbare
+  Person seit über 90 Tagen weder Dienst hatte noch geplant ist.
+- **#88 Profil-Verlauf**: Statuswechsel werden protokolliert (`statusLog`) und im
+  Mitglieder-Profil als eigene Verlaufsliste angezeigt.
+- VERSION 4.7.0, alle Tests grün (Solver 21, Manual-Override 3).

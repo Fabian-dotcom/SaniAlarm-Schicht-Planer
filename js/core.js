@@ -624,6 +624,12 @@ function upsertMember(data, id) {
   if (!['ausb', 'ausbildung', 'helfer'].includes(quali)) quali = legacyAusb === true ? 'ausb' : 'helfer';
   const clean = { first: data.first.trim(), last: data.last.trim(), cls: data.cls.trim().toLowerCase(),
     ausb: quali === 'ausb', springer: !!data.springer, available: data.available !== false,
+    // Issue #93/#94: Personen-Status (aktiv/pausiert/ausgetreten) + Ein-/Austrittsdatum.
+    // pausiert/ausgetreten = nicht disponibel (wie available=false, aber mit Grund + Verlauf)
+    status: ['aktiv', 'pausiert', 'ausgetreten'].includes(data.status) ? data.status
+      : (['aktiv', 'pausiert', 'ausgetreten'].includes(previous?.status) ? previous.status : 'aktiv'),
+    joinDate: data.joinDate ?? previous?.joinDate ?? null,
+    leaveDate: data.status === 'ausgetreten' ? (data.leaveDate ?? previous?.leaveDate ?? iso(TODAY)) : null,
     quali, ausbildungsStatus: quali, inAusbildung: quali === 'ausbildung',
     ausbildungsDatum: data.ausbildungsDatum ?? previous?.ausbildungsDatum ?? null,
     kontakt: String(data.kontakt ?? previous?.kontakt ?? ''),
@@ -638,9 +644,39 @@ function upsertMember(data, id) {
   if (q) clean.stufe = 10 + parseInt(q[1]);
   if (id == null) {
     const x = { id: nextMemberId(), total: 0, year: 0, month: 0, team: null, ...clean };
+    if (!x.joinDate) x.joinDate = iso(TODAY); // Issue #94: Eintritt ab Anlegedatum
     members.push(x); reindex(); save(); return x;
   }
   Object.assign(m(id), clean); reindex(); save(); return m(id);
+}
+
+/* ---------- Issue #93/#94/#101: Personen-Status & Verlauf ---------- */
+// Ist eine Person disponibel (aktiv + verfügbar + nicht ausgetreten)?
+function isDeployable(x) { return !!x && x.status !== 'pausiert' && x.status !== 'ausgetreten' && x.available !== false; }
+// Issue #101: Automatische Erkennung inaktiver Personen (90 Tage kein Dienst + kein Planeintrag in Zukunft)
+function inactiveMembers(days = 90) {
+  const cutoff = iso(addDays(TODAY, -days));
+  return members.filter(x => isDeployable(x) && (x.total || 0) > 0).filter(x => {
+    const last = Object.entries(plan)
+      .filter(([k, e]) => k <= iso(TODAY) && ((e.team || []).includes(x.id) || (e.extra || []).includes(x.id)))
+      .map(([k]) => k).sort().pop();
+    const upcoming = Object.entries(plan).some(([k, e]) => k > iso(TODAY) && ((e.team || []).includes(x.id) || (e.extra || []).includes(x.id)));
+    return (!last || last < cutoff) && !upcoming;
+  });
+}
+// Status-Wechsel protokollieren (Verlauf für das Profil, #88)
+function setStatus(id, status, note = '') {
+  const x = m(id); if (!x) return;
+  const from = x.status || 'aktiv';
+  if (from === status) return;
+  x.status = status;
+  if (status === 'ausgetreten') x.leaveDate = iso(TODAY);
+  if (status === 'aktiv') x.leaveDate = null;
+  x.statusLog = Array.isArray(x.statusLog) ? x.statusLog : [];
+  x.statusLog.push({ from, to: status, date: iso(TODAY), note });
+  // Ausgetretene/pausierte aus laufenden Zukunftsdiensten nehmen? Nein – bewusst lassen,
+  // der Planer wertet sie über isDeployable() als nicht disponibel und der Nutzer decides.
+  save();
 }
 
 // Debug-/Regression-API für lokale Tests, ohne die UI zu verändern.

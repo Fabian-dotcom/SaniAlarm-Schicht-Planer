@@ -182,8 +182,8 @@ function openMemberProfile(id) {
       ${sickNow ? '<b>Aktuell krank gemeldet.</b> ' : ''}
       ${futureSickDuties.length ? `In den nächsten Tagen ist diese Person noch für <b>${futureSickDuties.length} Dienst(e)</b> eingeteilt (${futureSickDuties.slice(0, 5).map(fmtS).join(', ')}${futureSickDuties.length > 5 ? ' …' : ''}) – dort muss ein Ersatz eingespringen.` : ''}
     </span></div>` : '';
-  openModal(`<div class="p-head">${av(x)}<div><h3 id="mTitle">${esc(fullName(x))} ${qualiBadge}${x.springer ? '<span class="badge spr">Springer</span>' : ''}${sickNow ? ' <span class="badge warn">KRANK</span>' : ''}</h3>
-      <p class="muted-s">Klasse ${esc(x.cls)} · ${x.team != null ? 'Team ' + x.team : 'ohne Team'}${x.ausbildungsDatum ? ' · AUSB seit ' + fmtS(parse(x.ausbildungsDatum)) : ''}${x.kontakt ? ' · ' + esc(x.kontakt) : ''}</p></div></div>
+  openModal(`<div class="p-head">${av(x)}<div><h3 id="mTitle">${esc(fullName(x))} ${qualiBadge}${x.springer ? '<span class="badge spr">Springer</span>' : ''}${sickNow ? ' <span class="badge warn">KRANK</span>' : ''}${x.status === 'pausiert' ? ' <span class="badge warn">PAUSE</span>' : ''}${x.status === 'ausgetreten' ? ' <span class="badge" style="background:var(--red)">AUSGETRETEN</span>' : ''}</h3>
+      <p class="muted-s">Klasse ${esc(x.cls)} · ${x.team != null ? 'Team ' + x.team : 'ohne Team'}${x.joinDate ? ' · dabei seit ' + fmtS(parse(x.joinDate)) : ''}${x.ausbildungsDatum ? ' · AUSB seit ' + fmtS(parse(x.ausbildungsDatum)) : ''}${x.kontakt ? ' · ' + esc(x.kontakt) : ''}</p></div></div>
     ${sickWarn}
     <div class="kpi-grid">
       <div><b>${p.duties ?? 0}</b><span>Dienste</span></div>
@@ -196,6 +196,7 @@ function openMemberProfile(id) {
     <div class="sub-h">Aktivität (12 Monate)</div>
     <div class="heatmap" role="img" aria-label="Aktivitäts-Heatmap">${grid}</div>${legend}
     <div class="sub-h">Verlauf</div>
+    ${(x.statusLog || []).length ? `<div class="hist">${[...x.statusLog].reverse().map(s => `<div class="hist-row"><span class="dd"><b>${parse(s.date).getDate()}</b><small>${MON3[parse(s.date).getMonth()]}</small></span><div class="t"><span>Status: ${esc(s.from)} → <b>${esc(s.to)}</b></span><small>${esc(s.note || '')}</small></div></div>`).join('')}</div>` : ''}
     <div class="hist">${histHtml}</div>
     <div class="sub-h">AG-Anwesenheit (Strichliste)</div>
     <div class="ag-box"><div class="ag-days">${agList}</div>
