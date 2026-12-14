@@ -352,6 +352,17 @@ function renderDetail() {
     </div>`;
   }
   if (bl.length) html += `<div class="sub-h" style="margin-top:14px">Sperrtage &amp; Stundenblöcke <small>${bl.length}</small></div>${bl.map(blockRow).join('')}`;
+  // Issue #103: Klausurenkalender – anstehende Klassen-/Stufenarbeiten in den nächsten 14 Tagen
+  if (curMode.key !== 'free') {
+    const in14 = iso(addDays(d, 14));
+    const exams = blocks.filter(b => b.type === 'Klausur' && b.to >= iso(d) && b.from <= in14)
+      .sort((a, b) => a.from < b.from ? -1 : 1);
+    if (exams.length) {
+      html += `<details class="day-candidates" style="margin-top:12px"><summary><i data-lucide="graduation-cap"></i> Klausuren in den nächsten 14 Tagen <small>${exams.length}</small></summary>
+        <div class="list">${exams.map(b => `<div class="prow"><span class="rank">!</span><div class="t"><span>${esc(b.title || 'Klausur')}</span><small>${fmtS(parse(b.from))} · ${esc(scopeLabel(b.scope))}${blockedMap(d).size ? '' : ''}</small></div></div>`).join('')}</div>
+        <p class="muted-s">Personen mit Klausur sind an diesen Tagen gesperrt und bekommen weniger Belastungs-Priorität in den Folgetagen (Exam-Pressure).</p></details>`;
+    }
+  }
   if (info && !info.mark) html += `<div class="form-row" style="margin-top:12px"><button class="btn ghost wide" id="lockCurrentDay"><i data-lucide="lock"></i>Tag manuell fixieren</button></div>`;
   html += `<div class="form-row" style="margin-top:12px"><button class="btn ghost wide" data-new-block="${iso(d)}"><i data-lucide="calendar-x"></i>Sperre für diesen Tag</button></div>`;
   el.innerHTML = html;
@@ -379,6 +390,16 @@ function renderBlockList() {
     holidays = holidays.filter(h => h.id !== +b.dataset.delHoliday);
     save(); renderAll(); toast('Ferien-Zeitraum gelöscht');
   });
+  // Issue #104: Verwaltungs-/Veranstaltungsübersicht (Tage mit Modus event/short/free)
+  const events = Object.entries(dayModes).filter(([, v]) => v !== 'normal').sort((a, b) => a[0] < b[0] ? -1 : 1).slice(0, 6);
+  if (events.length) {
+    const evHtml = `<div class="sub-h" style="margin-top:12px">Veranstaltungen &amp; Sonder-Tage <small>${events.length}</small></div>
+      ${events.map(([k, v]) => `<div class="block-row"><div class="t"><span>${fmtS(parse(k))}</span><small>${DAY_MODES[v]?.label || v}</small></div>
+        <button class="icon-btn del" data-del-daymode="${k}" aria-label="Sonder-Tag ${fmtS(parse(k))} zurücksetzen"><i data-lucide="rotate-ccw"></i></button></div>`).join('')}`;
+    const host2 = $('#blockList');
+    if (host2) host2.insertAdjacentHTML('beforeend', evHtml);
+    $$('[data-del-daymode]').forEach(b => b.onclick = () => { setDayMode(parse(b.dataset.delDaymode), 'normal'); save(); renderAll(); toast('Sonder-Tag zurückgesetzt'); });
+  }
 }
 
 /* ---------- Issue #102: Ferien-/Feiertags-Zeitraum anlegen ---------- */

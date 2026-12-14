@@ -1,7 +1,7 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.7.1",
+  "version": "4.7.2",
   "build": "2026.12.14",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
@@ -101,6 +101,12 @@
       "version": "4.7.1",
       "epoch": "web-app",
       "note": "Ferien/Feiertage (#102): Zeitraeume pflegbar (Karte Sperrtage), setzen Tage automatisch auf Schulfrei, Solver plant 0 Dienste; Export in .saniteam",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.7.2",
+      "epoch": "web-app",
+      "note": "Klausurenkalender im Tages-Detail (#103), Veranstaltungs-/Sonder-Tage-Uebersicht (#104)",
       "since": "2026-12"
     }
   ]

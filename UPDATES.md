@@ -252,3 +252,12 @@ die native Android-App (3.x) und die Web-App (4.x).
   (`getDayMode` → free): kein regulärer Dienst, Fairness-Zähler neutral.
 - Der Solver plant 0 Dienste in Ferien-Zeiträumen (browser-verifiziert).
 - Ferien werden im `.saniteam`-Backup mitgeführt (abwärtskompatibel).
+
+### v4.7.2 · 2026-12-14 – Klausurenkalender & Veranstaltungen (#103/#104)
+
+- **#103 Klausurenkalender**: Tages-Detail zeigt Klausuren der nächsten 14 Tage
+  (mit Klasse/Stufe und Datum) – Personen mit Klausur sind gesperrt und bekommen
+  Exam-Pressure in der Belastungsbewertung.
+- **#104 Veranstaltungen/Sonder-Tage**: Übersicht aller Tage mit Sonder-Modus
+  (Großevent, Verkürzt, Schulfrei) in der Sperrtage-Karte, inkl. Rücksetzen.
+- VERSION 4.7.2.
