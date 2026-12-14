@@ -428,8 +428,9 @@ $('#generateMode').onchange = () => {
       ? 'Vorhandene automatische Einträge im Zeitraum werden neu optimiert. Manuell fixierte Tage bleiben erhalten.'
       : 'Nur noch unbelegte Schultage im Zeitraum werden geplant.';
 };
+// Late-bound (Bugfix: openExport ist in export.js definiert, das nach bulk.js gelaedt wird)
 $('#blockBtn').onclick = () => openBlockModal({ date: isSchool(selected) ? iso(selected) : undefined });
-$('#exportBtn').onclick = () => openExport();
+$('#exportBtn').onclick = () => window.openExport();
 
 
 /* ---------- Planungsvorschau (#70): Prognose vor der Generierung ---------- */

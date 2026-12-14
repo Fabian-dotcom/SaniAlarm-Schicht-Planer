@@ -60,7 +60,8 @@ document.addEventListener('click', e => {
   else if (t.dataset.sort) { const k = t.dataset.sort; if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; } renderMembers(); }
 });
 
-$('#panicBtn').onclick = () => openPanicModal();
+// Late-bound: openPanicModal liegt in settings.js (laedt spaeter) → window.openPanicModal
+$('#panicBtn').onclick = () => window.openPanicModal();
 $('#memQrInvite').onclick = () => openQrInviteModal();
 $('#addMember').onclick = () => openMember(null);
 

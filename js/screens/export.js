@@ -25,6 +25,7 @@ function deliver(blob, filename) {
     toast('Export fehlgeschlagen: ' + (err?.message || 'unbekannt'), true);
   }
 }
+window.openExport = openExport; // Late-binding fuer bulk.js/export-Schaltflaechen (Ladereihenfolge)
 function openExport() {
   const y = viewMonth.getFullYear(), mo = viewMonth.getMonth(), rows = planRows(y, mo).filter(r => r.e);
   if (!rows.length) { toast(`Noch kein Plan für ${MONTHS[mo]}`, true); return; }

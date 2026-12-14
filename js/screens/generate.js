@@ -168,7 +168,7 @@ $("#generate").onclick = () => {
       }
       ${r.days === 0 ? '<div class="alert info"><i data-lucide="info"></i><span>Im gewählten Zeitraum gab es keine freien Schultage. Bereits eingetragene Tage wurden ausgelassen und nicht verändert.</span></div>' : ""}
       <div class="modal-actions"><button class="btn ghost" id="resUndo"><i data-lucide="undo-2"></i>Rückgängig</button><button class="btn ghost" id="resShare"><i data-lucide="share-2"></i>Teilen</button><button class="btn primary" data-close>Übernehmen</button></div>`);
-    $("#resShare").onclick = openExport;
+    $("#resShare").onclick = () => window.openExport();
     $("#resUndo").onclick = () => {
       if (prevPlan) {
         plan = prevPlan;

@@ -245,6 +245,7 @@ function renderSettings() {
   icons();
 }
 
+window.openPanicModal = openPanicModal; // Late-binding fuer events.js/stats.js (Ladereihenfolge)
 function openPanicModal() {
   const em = morningEmergencyCheck(TODAY);
   if (!em) { toast('Heute kein regulärer Schultag', true); return; }

@@ -422,8 +422,10 @@ const _baseRenderBars = renderBars;
 renderBars = function () { _baseRenderBars(); attachInfoTips($('#summary')); attachInfoTips($('#bars')); };
 
 // Notfall-Modal um Rangliste erweitern: ersetze Standby-Liste durch Ranking
-const _origOpenPanicModal = () => openPanicModal();
-openPanicModal = function () {
+// (Bugfix: assignment auf die Funktionsdeklaration in settings.js crashte beim Laden,
+// wenn stats.js VOR settings.js lief – jetzt Late-Binding ueber window)
+const _origOpenPanicModal = () => window.openPanicModal();
+window.openPanicModal = function () {
   const em = morningEmergencyCheck(TODAY);
   if (!em) { toast('Heute kein regulärer Schultag', true); return; }
   // Kranke Personen zählen hier genauso wie nicht-verfügbare/gesperrte (Issue #61)

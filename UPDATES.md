@@ -219,9 +219,12 @@ die native Android-App (3.x) und die Web-App (4.x).
 ### v4.6.2 · 2026-12-14 – Hotfix: Ladereihenfolge & leere Tabs
 
 - `openExport`/`openPanicModal` waren beim Skript-Load der Screen-Module noch nicht
-  definiert → ReferenceErrors brachen die Initialisierungskette ab und der
-  Einstellungs-Tab blieb leer.
+  definiert (später im index.html geladen) → ReferenceErrors brachen die
+  Initialisierungskette ab und der Einstellungs-Tab blieb leer.
 - Fix: Late-Binding über `window.openExport` / `window.openPanicModal`
   (export.js, settings.js, events.js, stats.js, bulk.js, generate.js).
+- Der stats.js-Wrapper für das Notfall-Modal setzt jetzt ebenfalls auf `window` statt
+  auf die spätere Funktionsdeklaration.
 - Verifiziert im headless Browser: 0 Konsolenfehler, alle 5 Tabs füllen sich,
   Morgen-Notfall & Planungsvorschau öffnen, Einstellungs-Stepper reagieren.
+- VERSION 4.6.2.
