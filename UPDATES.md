@@ -261,3 +261,14 @@ die native Android-App (3.x) und die Web-App (4.x).
 - **#104 Veranstaltungen/Sonder-Tage**: Übersicht aller Tage mit Sonder-Modus
   (Großevent, Verkürzt, Schulfrei) in der Sperrtage-Karte, inkl. Rücksetzen.
 - VERSION 4.7.2.
+
+### v4.8.0 · 2026-12-14 – Berichte & Export (#139/#146/#148)
+
+- **#146 CSV-Export**: Excel-kompatibel (Semikolon, UTF-8 mit BOM) – alle Dienste
+  des Monats plus Summenblock pro Person.
+- **#139 Monatsbericht**: Automatischer Bericht mit Kennzahlen (Dienste, Konflikte,
+  Warnungen, Verteilungs-Spreizung), Dienste pro Person, offene Punkte und
+  Warnungen – direkt in die Zwischenablage kopierbar.
+- **#148 Druckansicht**: Druckoptimierte HTML-Ansicht (A4, „Jetzt drucken"-Button)
+  mit Status-Farben und Footer.
+- Alle drei als neue Buttons im „Plan teilen"-Dialog.
