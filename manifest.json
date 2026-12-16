@@ -5,6 +5,9 @@
   "display": "standalone",
   "background_color": "#151515",
   "theme_color": "#151515",
+  "version": "4.11.0",
+  "id": "sani-alarm-planer",
+  "scope": "./",
   "icons": [
     {
       "src": "icons/icon-192.png",

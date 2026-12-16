@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sanialarm-v11';
+const CACHE_NAME = 'sanialarm-v12-4.11.0'; // versioniert – Update = neuer Cache-Name
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './icons/icon-512.png',
   './css/app.css',
   './js/version.js',
+  './js/store.js',
   './js/undo.js',
   './js/core.js',
   './js/ui.js',

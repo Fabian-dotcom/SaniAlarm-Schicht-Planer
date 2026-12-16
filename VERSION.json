@@ -1,7 +1,7 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.10.0",
+  "version": "4.11.0",
   "build": "2026.12.16",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
@@ -137,6 +137,12 @@
       "version": "4.10.0",
       "epoch": "web-app",
       "note": "Storage 2.0 Phase 3 (#181): Passkey/Biometrie-Entsperrung via WebAuthn-PRF (Face ID/Fingerprint/Windows Hello); Android-Altlasten entfernt, README modernisiert",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.11.0",
+      "epoch": "web-app",
+      "note": "DB-Integration (#181): Daten & Backup auf IndexedDB umgestellt (Konvertieren/Pruefen), JSON nur noch Backup-Format; Handy-Build-Skript (tools/build-mobile.cjs), PWA-Update-Fix (sw-Cache versioniert, store.js gecacht)",
       "since": "2026-12"
     }
   ]

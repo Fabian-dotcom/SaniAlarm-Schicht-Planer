@@ -160,7 +160,12 @@ function renderSettings() {
       <div class="form-row"><button class="btn ghost small" id="roomReset"><i data-lucide="rotate-ccw"></i>Standard (B014)</button><button class="btn primary small" id="roomSave"><i data-lucide="save"></i>Raum speichern</button></div>
     </div>`;
   $('#dataCard').innerHTML = `<div class="card-head"><h2>Daten &amp; Backup (.sani)</h2></div>
-    <div class="set-row"><span>Lokale Datenbank<small id="dbInfo">${dbInfo()}</small></span><span class="status-pill ok">Offline</span></div>
+    <div class="set-row"><span>Lokale Datenbank<small id="dbInfo">${dbInfo()}</small></span><span class="status-pill ok" id="storeMode">DB: ${window.SaniStore ? (window.SaniStore.cryptoEnabled ? 'verschlüsselt' : 'aktiv') : 'JSON'}</span></div>
+    <div class="form-row" style="margin-top:8px;gap:8px">
+      <button class="btn ghost small" id="dbConvert" title="Alle Daten vom JSON-Blob in die strukturierte Datenbank übernehmen (Issue #181)"><i data-lucide="database-zap"></i>In DB konvertieren</button>
+      <button class="btn ghost small" id="dbVerify" title="Prüfen, ob DB und JSON identisch sind"><i data-lucide="shield-check"></i>DB prüfen</button>
+    </div>
+    <p class="muted-s" style="margin-top:6px"><b>Ablösung des JSON-Blobs (#181):</b> Die App speichert strukturiert in einer IndexedDB (sensible Bereiche verschlüsselt, s. Datenschutz-Karte). Der JSON-Export <b>.saniteam</b> bleibt als <i>Backup- und Austauschformat</i> erhalten – Import/Export funktionieren unverändert. Wichtig: JSON-Dateien aus alten Versionen werden beim Import automatisch in die DB konvertiert; direkte JSON-Bearbeitung wird nicht mehr unterstützt.</p>
     <div class="export-grid">
       <button class="ex-btn" id="bkExport"><span class="ei"><i data-lucide="download"></i></span><span>Komplett-Backup<small>.saniteam exportieren</small></span></button>
       <button class="ex-btn" id="bkImport"><span class="ei"><i data-lucide="upload"></i></span><span>Importieren<small>.sani / .saniteam laden</small></span></button>
@@ -178,6 +183,26 @@ function renderSettings() {
   $('#bkExportBlocks').onclick = () => deliver(new Blob([JSON.stringify(snapshot('blocks'), null, 2)], { type: 'application/json' }), `SaniSperrtage-${iso(TODAY)}.saniblocks`);
   $('#bkExportMembers').onclick = () => deliver(new Blob([JSON.stringify(snapshot('team'), null, 2)], { type: 'application/json' }), `SaniTeam-${iso(TODAY)}.saniteam`);
   $('#bkImport').onclick = () => $('#bkFile').click();
+  // Issue #181: DB-Integration – Konvertierung + Verifikation
+  const convBtn = $('#dbConvert');
+  if (convBtn && window.SaniStore) convBtn.onclick = async () => {
+    try {
+      const blob = snapshot('all');
+      const res = await window.SaniStore.migrateFromLegacy(blob);
+      toast(`DB-Konvertierung abgeschlossen: ${res.migrated} Bereiche übernommen${window.SaniStore.cryptoEnabled ? ' (sensible verschlüsselt)' : ''}`);
+      const mode = $('#storeMode'); if (mode) mode.textContent = 'DB: aktiv';
+    } catch (e) { toast('DB-Konvertierung fehlgeschlagen: ' + (e.message || e), true); }
+  };
+  const verifyBtn = $('#dbVerify');
+  if (verifyBtn && window.SaniStore) verifyBtn.onclick = async () => {
+    try {
+      const dbMembers = await window.SaniStore.get('members');
+      const same = JSON.stringify(dbMembers) === JSON.stringify(members);
+      toast(same ? 'DB stimmt mit den aktuellen Daten überein ✓' : 'DB weicht ab – bitte „In DB konvertieren" ausführen', !same);
+    } catch (e) {
+      toast(e.message === 'locked:members' ? 'DB ist verschlüsselt gesperrt – erst entsperren' : 'DB-Prüfung fehlgeschlagen: ' + (e.message || e), true);
+    }
+  };
   $('#bkFile').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try {

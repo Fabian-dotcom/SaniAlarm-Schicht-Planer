@@ -350,3 +350,22 @@ Verfügbarkeit ✓, Konflikt-Erkennung ✓, Solver mit Stundenplan-Filter ✓ (9
 - Hintergrund für Handy-Builds: `css/`, `js/`, `icons/`, `manifest.json`, `sw.js`,
   `VERSION.json`, `index.html` reichen vollständig; Daten in `.saniteam` + verschlüsselt
   im IndexedDB-Store.
+
+### v4.11.0 · 2026-12-16 – DB-Integration abschließen, Handy-Build, PWA-Update-Fix
+
+- **Daten & Backup auf DB umgestellt (#181)**: Neue Buttons „In DB konvertieren"
+  (Snapshot → strukturierte IndexedDB, sensible Bereiche verschlüsselt) und
+  „DB prüfen" (Vergleich DB ↔ aktuelle Daten). Status-Pill zeigt den aktiven Modus.
+  **Hinweis zur JSON-Ablösung:** Der JSON-Blob im localStorage wird schrittweise
+  abgelöst – direkte JSON-Bearbeitung wird künftig nicht mehr unterstützt. Die
+  **`.saniteam`-Exporte bleiben** als Backup-/Austauschformat voll erhalten; alte
+  JSON-Dateien werden beim Import automatisch in die DB konvertiert.
+- **Handy-Build**: `node tools/build-mobile.cjs` erzeugt `dist/mobile/` mit allem,
+  was die PWA braucht (css, js, icons, manifest, sw, VERSION.json, index.html,
+  server.js, START-HIER.bat, DATEN-HIER.txt für die eigene .saniteam) – Ordner
+  aufs Handy kopieren und fertig.
+- **PWA-Update-Fix**: Der Service-Worker listete `js/store.js` nicht (fehlte im
+  Offline-Cache!) und hatte einen statischen Cache-Namen – deshalb meldete das
+  Handy „bereits installiert", obwohl eine neue Version vorlag. Jetzt: Cache-Name
+  mit Versionsnummer (`sanialarm-v4.11.0`) + `manifest.json` trägt `version` + `id`.
+- Issue #186 angelegt: Android-Benachrichtigungen & App-Shortcuts/Widget.
