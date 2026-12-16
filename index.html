@@ -69,6 +69,7 @@
             <h2 id="calTitle"></h2>
             <div class="cal-nav">
               <button class="btn small ghost" id="todayBtn">Heute</button>
+              <button class="btn small ghost" id="viewToggle" aria-pressed="false" title="Zwischen Monats- und Stunden-Wochenansicht wechseln (#186)"><i data-lucide="calendar-range"></i>Woche</button>
               <button class="btn small ghost" id="bulkModeBtn" aria-pressed="false"><i data-lucide="square-check-big"></i>Auswählen</button>
               <button class="icon-btn" id="prevM" aria-label="Vorheriger Monat"><i data-lucide="chevron-left"></i></button>
               <button class="icon-btn" id="nextM" aria-label="Nächster Monat"><i data-lucide="chevron-right"></i></button>
@@ -76,6 +77,7 @@
           </div>
           <div class="weekdays" aria-hidden="true"><div>Mo</div><div>Di</div><div>Mi</div><div>Do</div><div>Fr</div></div>
           <div class="days" id="days"></div>
+          <div class="week-grid" id="weekGrid" hidden></div>
           <div class="bulk-bar" id="bulkBar" hidden>
             <span class="muted-s" id="bulkCount">0 Tage ausgewählt</span>
             <button class="btn small ghost" id="bulkClear"><i data-lucide="eraser"></i>Tage leeren</button>
@@ -106,6 +108,7 @@
         <div><h1>Kartei <span class="count" id="memCount"></span></h1><p class="sub">Mitglieder, Teams und Verfügbarkeit verwalten</p></div>
         <div class="head-actions">
           <button class="btn ghost" id="memQrInvite"><i data-lucide="qr-code"></i><span>QR-Code Einladung</span></button>
+          <button class="btn ghost" id="classTTBtn" title="Sport-/Freistunden für eine ganze Klasse setzen (#184)"><i data-lucide="users"></i>Klassen-Stundenplan</button>
           <button class="btn primary" id="addMember"><i data-lucide="user-plus"></i><span>Mitglied hinzufügen</span></button>
         </div>
       </header>

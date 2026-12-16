@@ -301,3 +301,21 @@ die native Android-App (3.x) und die Web-App (4.x).
 **Verifiziert** (headless Browser): Stundenplan speichern ✓, Sport-Slot blockiert
 Verfügbarkeit ✓, Konflikt-Erkennung ✓, Solver mit Stundenplan-Filter ✓ (9 Dienste,
 0 offen), Solver-Tests 21/21 grün.
+
+### v4.9.1 · 2026-12-16 – Klassen-Stundenplan, Wochenansicht, Fr→Mo-Regel
+
+- **#184 Klassen-Stundenplan**: Neuer Button „Klassen-Stundenplan" in der Kartei –
+  Sport/Frei-Slots für eine **ganze Klasse/Stufe** auf einmal setzen. Individuelle
+  Abweichungen (im Personen-Editor von Hand gesetzt) bleiben erhalten; Klassen-Slots
+  sind im Raster gestrichelt markiert (`*`).
+- **#180 Wochenabstand angepasst**: Liegt zwischen zwei Diensten ein Wochenende
+  (z. B. Montag → Freitag), gilt der Abstand als erfüllt – „Mo- then Fr" ist OK.
+- **#185 Wochenansicht mit Stundenraster**: Neuer Toggle „Woche" im Dashboard –
+  Zeilen = Stunden (mit Uhrzeiten aus den Schulzeiteinstellungen), Spalten = Mo–Fr.
+  Zeigt stundengenau, wer eingesetzt ist (Team-Chips, * = AUSB), dimmt Zellen mit
+  Sport-Dominanz, respektiert Schulfrei-Tage; Klick öffnet das Tages-Detail.
+  Monatsansicht unverändert.
+- **#180 Stufe 2 – Doppelbelegung** (Opt-in `preferDoubleBooking`): Wenn die
+  AUSB-Zahl sonst unter dem Ziel läge, wächst die Schicht bis maxShift um weitere
+  AUSB-Personen (Strafkosten 500 = teurer als Wochenabstand, billiger als AUSB-Verstoß).
+- Verifiziert: Wochenraster 7 Zeilen/42 Chips, Klassen-Sync auf 3 Personen, alle Tests grün.

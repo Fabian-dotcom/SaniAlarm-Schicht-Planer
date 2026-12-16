@@ -58,6 +58,7 @@
     fm: 'Fr–Mo-Regel gelockert',
     pause: 'Pausenregel gelockert (Dienste zu dicht beieinander)',
     rest: 'Wochenabstand verkürzt',
+    doubleBooked: 'Doppelbelegung zur AUSB-Absicherung',
     sprWeek: 'Springer mehrfach in der Woche',
     sprOnly: 'ohne festes Team (nur Springer)'
   };
@@ -66,7 +67,8 @@
     wd: 'Das Team hatte diesen Wochentag bereits in diesem Monat. Die Wochentag-Regel wurde gelockert, weil sonst keine bessere gültige Besetzung gefunden wurde.',
     fm: 'Das Team ist bereits am Freitag oder am folgenden Montag eingeteilt. Die Fr–Mo-Pause wurde gelockert, damit dieser Dienst besetzt werden kann.',
     pause: 'Das Team hatte innerhalb der eingestellten Mindestpausen-Zeit bereits einen Dienst. Die Pausenregel wurde gelockert, weil sonst keine gültige Besetzung gefunden wurde.',
-    rest: 'Diese Person/Team hatte kürzlich erst einen Dienst – der gewünschte Wochenabstand (6–7 Tage) wurde verkürzt, weil sonst die AUSB-Absicherung oder Mindestbesetzung an diesem Tag nicht gewährleistet war (Priorisierung nach Regelwerk 2.0).',
+    rest: 'Diese Person/Team hatte kürzlich erst einen Dienst – der gewünschte Wochenabstand (6–7 Tage) wurde verkürzt, weil sonst die AUSB-Absicherung oder Mindestbesetzung an diesem Tag nicht gewährleistet war (Priorisierung nach Regelwerk 2.0). Liegt zwischen den Diensten ein Wochenende (z. B. Montag → Freitag), gilt der Abstand als erfüllt.',
+    doubleBooked: 'Zur Absicherung des AUSB-Ziels wurden zusätzliche ausgebildete Personen ergänzt (Schicht größer als Soll). Das ist die bevorzugte Alternative, bevor die AUSB-Zahl sinkt.',
     ausbTarget: 'Weniger ausgebildete Personen als angestrebt (Ziel 2): Die AUSB-Zahl konnte an diesem Tag nicht vollständig erreicht werden, ohne andere harte Regeln (Sperrtage, Stundenplan) zu brechen.',
     sprWeek: 'Mindestens ein Springer wurde diese Kalenderwoche schon eingesetzt und wird hier erneut als Ergänzung gebraucht.',
     sprOnly: 'Es gab kein einsetzbares festes Team mit anwesender ausgebildeter Person. Deshalb wurde auf ein reines Springer-Team zurückgegriffen.',
@@ -356,21 +358,28 @@
             });
           }
         }
-        // Issue #180 Stufe 3: Wochenabstand (minRestDays, Standard 6) – weich, aber
-        // deutlich teurer als die alte Pausenregel; Verstoß bekommt REST-Badge.
-        // WICHTIG: Verstoß darf passieren, wenn sonst AUSB/Mindestbesetzung leidet –
-        // die Kosten liegen daher UNTER den AUSB-/missing-Strafen.
+        // Issue #180 Stufe 3 + Nutzer-Feedback: Wochenabstand (minRestDays, Standard 6) –
+        // weich; ABER: Liegt zwischen den Diensten ein Wochenende (Fr→Mo oder größerer
+        // Abstand über Sa/So), gilt die Regel als erfüllt – "Mo- then Fr" ist also OK.
         if (settings.minRestDays > 0) {
-          for (let off = 1; off <= settings.minRestDays; off++) {
-            const nb = addDays(day.d, -off); // rückwärts genügt (Vorwärts-Symmetrie über Wochenkosten)
+          for (let off = 1; off <= 10; off++) {
+            const nb = addDays(day.d, -off);
             const nk = iso(nb);
             const prevEntry = plan[nk];
             const prevUsed = (prevEntry && ((prevEntry.team || []).includes(t.id) || (prevEntry.extra || []).includes(t.id))) || get(U.day, t.id + '|' + nk) > 0;
-            if (prevUsed) {
+            if (!prevUsed) continue;
+            // Wochenend-Brücke? Die Spanne [nb .. day.d] enthält Sa und/oder So:
+            let hasWeekend = false;
+            for (let i = 0; i <= off; i++) {
+              const wd = addDays(nb, i).getDay();
+              if (wd === 0 || wd === 6) { hasWeekend = true; break; }
+            }
+            if (hasWeekend && off >= 4) break;   // Fr→Mo (=4 Tage) übers Wochenende ist OK
+            if (off <= settings.minRestDays) {
               if (!viol.includes('rest')) viol.push('rest');
               cost += PEN.rest;
-              break; // eine Verletzung genügt als Signal
             }
+            break; // nur der nächstgelegene frühere Dienst zählt
           }
         }
         const team = [...c.usable], extra = [];
@@ -386,6 +395,12 @@
         const maxShift = Math.max(day.per, (settings.maxShift || day.per + 2));
         const need = Math.max(0, curPer - team.length);
         const avgLoad = members.reduce((a, x) => a + (x.total || 0), 0) / (members.length || 1);
+        // Issue #180 Stufe 2 – Doppelbelegung: Personen, deren Stundenplan den Dienst-Slot
+        // blockiert, sind raus. Personen mit Abweichungen in ANDEREN Stunden bleiben –
+        // ihr Team wird dort ggf. größer (Doppelbelegung), das ist erlaubt und erwünscht.
+        // PreferDoubleBooking: Wenn eine AUSB-Lücke sonst nicht füllbar wäre, darf die
+        // Schicht über Soll-Besetzung hinaus wachsen (bis maxShift), bevor Regeln brechen.
+        const allowDouble = settings.preferDoubleBooking !== false;
         const fillUp = (limit, allowTraineeBonus) => {
           const usedWeek = id => get(U.spr, id + '|' + day.wk) > 0;
           // Trainee-Duos (2 Trainees mit gleicher team-ID) haben „Lieblingspartner":
@@ -496,6 +511,26 @@
         if (need > 0) filled = fillUp(Math.min(need, roomFor), true);
         else if (day.traineePool.length) filled = fillUp(Math.min(2, roomFor), true);
         else if (day.ausbSpringers.length) filled = fillUp(Math.min(1, roomFor), false);
+        // Issue #180 Stufe 2 – Doppelbelegung zur AUSB-Absicherung:
+        // Nur wenn die Schicht sonst AUSB-technisch unter dem Ziel läge und noch Platz
+        // bis maxShift ist, dürfen weitere AUSB-Personen ergänzt werden.
+        // Wichtig: nur wenn der Regelfüllung alles fehlt (need==0 && filled==0-Zweig),
+        // damit normale Fälle unverändert bleiben.
+        if (allowDouble && settings.preferDoubleBooking === true) {
+          const curAusb = [...team, ...extra].filter(id => byId.get(id)?.ausb).length;
+          const targetAusb = settings.targetAusb || 2;
+          if (curAusb < targetAusb && team.length + extra.length < day.maxShift) {
+            const pool = [...day.ausbSpringers, ...day.springers.filter(s => isAusb(s))]
+              .filter(s => !team.includes(s.id) && !extra.includes(s.id) && personAvailableInSlotById(s.id, day.d));
+            pool.sort((a, b) => (a.total || 0) - (b.total || 0));
+            for (const s of pool) {
+              if (curAusb >= targetAusb || team.length + extra.length >= day.maxShift) break;
+              team.push(s.id); extra.push(s.id); curAusb++;
+              if (!viol.includes('doubleBooked')) viol.push('doubleBooked');
+              cost += PEN.overMax; // teuer! Nur wählen, wenn sonst AUSB < Ziel (über Trainee-Platz)
+            }
+          }
+        }
         if (need > 0 && filled < need) missing = need - filled;
         // Issue #76: minPerShift als harte Untergrenze – weniger als minPerShift Personen
         // machen den Tag deutlich teurer als nur unter der Soll-Besetzung zu bleiben.

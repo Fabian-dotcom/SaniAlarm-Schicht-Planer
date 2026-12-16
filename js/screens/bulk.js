@@ -204,7 +204,7 @@ function bulkSwapDay(k) {
   icons();
 }
 
-function renderCal() {
+function renderMonthCalInner() {
   const y = viewMonth.getFullYear(), mo = viewMonth.getMonth();
   $('#calTitle').textContent = `${MONTHS[mo]} ${y}`;
   const len = new Date(y, mo + 1, 0).getDate();
@@ -434,6 +434,81 @@ function renderLoad() {
       <div class="track"><div class="fill" style="width:${c / max * 100}%;background:${c === max && max > 2 ? 'var(--orange)' : 'var(--purple)'}"></div></div></div>`; }).join('')
     : '<p class="muted">Noch kein Plan für diesen Monat.</p>';
 }
+
+/* ---------- Issue #186: Wochenansicht mit Stundenraster ---------- */
+let weekView = false;
+function renderCal() {
+  if (weekView) { renderWeekGrid(); return; }
+  renderMonthCal();
+}
+function renderMonthCal() {
+  $('#weekGrid').hidden = true; $('#days').hidden = false;
+  const wd = document.querySelector('.weekdays'); if (wd) wd.hidden = false;
+  renderMonthCalInner();
+}
+function renderWeekGrid() {
+  $('#days').hidden = true;
+  const wdEl = document.querySelector('.weekdays'); if (wdEl) wdEl.hidden = true;
+  const el = $('#weekGrid'); el.hidden = false;
+  // Montag der Woche von selected ableiten
+  const monday = new Date(selected);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const hours = (settings.schoolDay && settings.schoolDay.length ? settings.schoolDay : [{ h: 1 }, { h: 2 }, { h: 3 }, { h: 4 }, { h: 5 }, { h: 6 }, { h: 7 }]).map(h => ({ ...h }));
+  const shiftHour = settings.shiftHour || 3;
+  const daysIdx = [1, 2, 3, 4, 5];
+  const daysOfWeek = daysIdx.map(dd => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + (dd - 1)));
+  // Pro Tag/Stunde: Wer ist im Dienst-Slot eingeteilt? + Sport-Dominanz fürs Dimmen
+  const cellPeople = {};
+  daysOfWeek.forEach(d => {
+    const k = iso(d);
+    const entry = plan[k];
+    hours.forEach(({ h }) => {
+      const people = (entry?.team || []).filter(id => {
+        if (!m(id)) return false;
+        const slot = timetableSlot(id, d, h);
+        return slot !== 'frei' && slot !== 'sport'; // sichtbar = nicht ausgefiltert
+      });
+      const sportCount = (entry?.team || []).filter(id => m(id) && timetableSlot(id, d, h) === 'sport').length;
+      cellPeople[`${k}:${h}`] = { people, sportCount, entry };
+    });
+  });
+  const timeOf = hh => {
+    const s = settings.schoolDay?.find(x => x.h === hh);
+    return s ? `${s.von}–${s.bis}` : '';
+  };
+  const head = `<tr><th class="wh">Stunde</th>${daysOfWeek.map((d, i) => `<th>${WD_KEYS[i + 1]} ${d.getDate()}.${d.getMonth() + 1}.</th>`).join('')}</tr>`;
+  const rows = hours.map(({ h }) => {
+    const t = timeOf(h);
+    const cells = daysOfWeek.map(d => {
+      const k = iso(d);
+      const mode = getDayMode(d);
+      const info = cellPeople[`${k}:${h}`];
+      if (mode.key === 'free') return `<td class="wg-dim" title="Schulfrei"></td>`;
+      const chips = info.people.map(id => {
+        const p = m(id);
+        const isExtra = info.entry?.extra?.includes(id);
+        return `<span class="wg-chip ${isExtra ? 'spr' : ''}">${esc(short(p))}${p.ausb ? '*' : ''}</span>`;
+      }).join('');
+      const dim = info.sportCount > 0 && info.people.length === 0 ? 'wg-dim' : '';
+      const sportNote = info.sportCount ? `<small class="muted-s">${info.sportCount}× Sport</small>` : '';
+      const isShiftHour = h === shiftHour;
+      return `<td class="wg-cell ${dim}" data-wgday="${k}" title="${isShiftHour ? 'Regulärer Dienst-Slot · ' : ''}Klick: Tages-Detail öffnen">${chips}${sportNote}${!chips && !sportNote && isShiftHour ? '<small class="muted-s">Dienst-Slot</small>' : ''}</td>`;
+    }).join('');
+    return `<tr><td class="wh">${h}.<br><small>${t}</small></td>${cells}</tr>`;
+  }).join('');
+  el.innerHTML = `<table><thead>${head}</thead><tbody>${rows}</tbody></table>
+    <p class="muted-s" style="margin-top:6px">Legende: Chips = eingeteilt in dieser Stunde (graue Umrandung = Springer/Ergänzung, * = AUSB). Gestauchte Zellen = Sport/Frei dominieren. Klick auf eine Zelle öffnet das Tages-Detail.</p>`;
+  $$('#weekGrid [data-wgday]').forEach(td => td.onclick = () => { selected = parse(td.dataset.wgday); renderDashboard(); });
+  icons();
+}
+$('#viewToggle')?.addEventListener('click', () => {
+  weekView = !weekView;
+  $('#viewToggle').setAttribute('aria-pressed', weekView);
+  $('#viewToggle').innerHTML = weekView ? '<i data-lucide="calendar-days"></i>Monat' : '<i data-lucide="calendar-range"></i>Woche';
+  renderDashboard(); icons();
+});
+// Issue #186: Wochenansicht-Status auch nach Tab-Rückkehr erhalten
+window.saniWeekView = () => weekView;
 function renderDashboard() { syncGenerateRange(); renderHeader(); renderStats(); renderNext(); renderCal(); renderDetail(); renderBlockList(); renderLoad(); renderAgDayCard(); if (typeof renderOnboarding === 'function') renderOnboarding(); icons(); }
 
 function syncGenerateRange() {

@@ -206,11 +206,12 @@ function openMember(id) {
       const qualiVal = $('#mQuali')?.value || mdraft.quali || (mdraft.ausb ? 'ausb' : 'helfer');
       const cleanData = { ...mdraft, first, last: last || '-', cls, quali: qualiVal, ausbildungsStatus: qualiVal, inAusbildung: qualiVal === 'ausbildung', ausb: qualiVal === 'ausb', ausbilderTeams: mdraft.ausbilderTeams || [], ausbilderTeamLabels: mdraft.ausbilderTeamLabels || [], ausbilderTeamPrefs: mdraft.ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!mdraft.ausbilderTeamsSpecified, ausbildungsDatum: qualiVal === 'ausb' ? ($('#mAusbDatum')?.value || mdraft.ausbildungsDatum || null) : null, kontakt: ($('#mKontakt')?.value ?? mdraft.kontakt ?? ''), wishPartners: Array.isArray(mdraft.wishPartners) ? [...mdraft.wishPartners] : [], status: $('#mStatus')?.value || mdraft.status || 'aktiv', joinDate: $('#mJoinDate')?.value || mdraft.joinDate || null, leaveDate: mdraft.status === 'ausgetreten' ? ($('#mLeaveDate')?.value || mdraft.leaveDate || null) : null };
       const saved = upsertMember(cleanData, id);
-      // Issue #179: Stundenplan persistieren (nur wenn Abweichungen existieren)
+      // Issue #179/#184: Stundenplan persistieren (nur wenn Abweichungen existieren);
+      // ttMeta vermerkt, welche Slots von Hand gesetzt sind (individual) vs. aus der Klasse.
       const ttSlots = mdraft.ttSlots || {};
       const hasSlots = Object.values(ttSlots).some(d => Object.keys(d).length);
       timetables = (timetables || []).filter(t => !(t.memberId === saved.id && (t.validFrom || '') === (mdraft.ttValidFrom || iso(TODAY))));
-      if (hasSlots) timetables.push({ id: Date.now(), memberId: saved.id, validFrom: mdraft.ttValidFrom || iso(TODAY), validTo: null, slots: ttSlots });
+      if (hasSlots) timetables.push({ id: Date.now(), memberId: saved.id, validFrom: mdraft.ttValidFrom || iso(TODAY), validTo: null, slots: ttSlots, meta: mdraft.ttMeta || {} });
       save();
       renderAll();
       if (id == null) { toast(`${saved.first} angelegt`); openMember(saved.id); } else { closeModal(); toast('Änderungen gespeichert'); }
@@ -428,14 +429,17 @@ const WD_KEYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 function timetableEditorHtml(x, mdraft) {
   const tt = timetableFor(x.id, TODAY) || { slots: {} };
   mdraft.ttSlots = mdraft.ttSlots || JSON.parse(JSON.stringify(tt.slots || {}));
+  mdraft.ttMeta = mdraft.ttMeta || JSON.parse(JSON.stringify(tt.meta || {}));
   mdraft.ttValidFrom = mdraft.ttValidFrom || tt.validFrom || iso(TODAY);
   const hours = (settings.schoolDay && settings.schoolDay.length ? settings.schoolDay : [{ h: 1 }, { h: 2 }, { h: 3 }, { h: 4 }, { h: 5 }, { h: 6 }, { h: 7 }]).map(h => h.h);
   const cells = [1, 2, 3, 4, 5].map(day => {
     const daySlots = mdraft.ttSlots[String(day)] || {};
+    const dayMeta = mdraft.ttMeta?.[String(day)] || {};
     const row = hours.map(h => {
       const v = daySlots[String(h)] || 'anwesend';
       const k = SLOT_KINDS[v] || SLOT_KINDS.anwesend;
-      return `<button type="button" class="tt-cell" data-tt="${day}:${h}" title="Klicken zum Wechseln: Anwesend → Frei → Sport → Nach Vereinbarung" style="border-color:${k.color};color:${k.color}" aria-label="${WD_KEYS[day]} ${h}. Stunde: ${k.label}">${h}${v !== 'anwesend' ? `<small>${k.label}</small>` : ''}</button>`;
+      const fromClass = dayMeta[String(h)] === 'class';
+      return `<button type="button" class="tt-cell ${fromClass ? 'tt-from-class' : ''}" data-tt="${day}:${h}" title="Klicken zum Wechseln: Anwesend → Frei → Sport → Nach Vereinbarung${fromClass ? ' · von Klasse übernommen' : ''}" style="border-color:${k.color};color:${k.color}" aria-label="${WD_KEYS[day]} ${h}. Stunde: ${k.label}${fromClass ? ' (Klasse)' : ''}">${h}${v !== 'anwesend' ? `<small>${k.label}${fromClass ? '*' : ''}</small>` : ''}</button>`;
     }).join('');
     return `<div class="tt-row"><span class="tt-day">${WD_KEYS[day]}</span>${row}</div>`;
   }).join('');
@@ -458,6 +462,10 @@ function bindTimetableEditor(mdraft) {
     const cur = daySlots[hour] || 'anwesend';
     const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
     if (next === 'anwesend') delete daySlots[hour]; else daySlots[hour] = next;
+    // Slot als Individual-Slot markieren (Issue #184): Klassen-Sync überschreibt
+    // nur classSet-Slots, Individual-Abweichungen bleiben.
+    const meta = mdraft.ttMeta[day] || (mdraft.ttMeta[day] = {});
+    if (next === 'anwesend') delete meta[hour]; else meta[hour] = 'individual';
     // Zelle neu zeichnen
     const k = SLOT_KINDS[next];
     b.style.borderColor = k.color; b.style.color = k.color;
@@ -465,8 +473,84 @@ function bindTimetableEditor(mdraft) {
     b.setAttribute('aria-label', `${WD_KEYS[+day]} ${hour}. Stunde: ${k.label}`);
     icons();
   });
-  const clr = $('#ttClear'); if (clr) clr.onclick = () => { mdraft.ttSlots = {}; openMemberRedraw(); };
+  const clr = $('#ttClear'); if (clr) clr.onclick = () => { mdraft.ttSlots = {}; mdraft.ttMeta = {}; openMemberRedraw(); };
   const vf = $('#ttValidFrom'); if (vf) vf.onchange = () => { mdraft.ttValidFrom = vf.value || iso(TODAY); };
 }
 // Neu zeichnen des offenen Mitglieds-Modals (nach Reset etc.)
 function openMemberRedraw() { if (modalRefresh) modalRefresh(); }
+
+/* ---------- Issue #184: Klassen-Stundenplan (Slots für die ganze Klasse) ---------- */
+let classTT = null; // { cls, stufe, slots, meta, validFrom }
+function openClassTimetable() {
+  const clss = [...new Set(members.map(x => x.cls))].sort();
+  if (!clss.length) { toast('Noch keine Mitglieder angelegt', true); return; }
+  classTT = { cls: clss[0], slots: {}, meta: {}, validFrom: iso(TODAY) };
+  const draw = () => {
+    const hours = (settings.schoolDay && settings.schoolDay.length ? settings.schoolDay : [{ h: 1 }, { h: 2 }, { h: 3 }, { h: 4 }, { h: 5 }, { h: 6 }, { h: 7 }]).map(h => h.h);
+    const affected = members.filter(x => x.cls === classTT.cls);
+    const cells = [1, 2, 3, 4, 5].map(day => {
+      const daySlots = classTT.slots[String(day)] || {};
+      const row = hours.map(h => {
+        const v = daySlots[String(h)] || 'anwesend';
+        const k = SLOT_KINDS[v] || SLOT_KINDS.anwesend;
+        return `<button type="button" class="tt-cell" data-ctt="${day}:${h}" style="border-color:${k.color};color:${k.color}" aria-label="${WD_KEYS[day]} ${h}. Stunde: ${k.label}">${h}${v !== 'anwesend' ? `<small>${k.label}</small>` : ''}</button>`;
+      }).join('');
+      return `<div class="tt-row"><span class="tt-day">${WD_KEYS[day]}</span>${row}</div>`;
+    }).join('');
+    openModal(`<h3 id="mTitle"><i data-lucide="users" style="vertical-align:-3px"></i> Klassen-Stundenplan</h3>
+      <p class="lead">Slots, die du hier setzt, gelten für <b>alle ${affected.length} Personen der gewählten Klasse</b>. Individuelle Abweichungen, die jemand im eigenen Stundenplan von Hand gesetzt hat (ohne Klassen-Herkunft), bleiben erhalten.</p>
+      <div class="set-row"><span>Klasse<small>${affected.length} Personen betroffen</small></span>
+        <div class="select"><select id="cttCls">${clss.map(c => `<option ${c === classTT.cls ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><i data-lucide="chevron-down"></i></div></div>
+      <div class="form-row" style="margin-top:8px"><label>Gültig ab<input class="inp" type="date" id="cttFrom" value="${classTT.validFrom}" style="max-width:150px"></label></div>
+      <div class="tt-grid" style="margin-top:8px">${cells}</div>
+      <p class="muted-s" style="margin-top:6px">Klick wechselt: Anwesend → Frei → Sport → Nach Vereinbarung.</p>
+      <div class="modal-actions"><button class="btn ghost" data-close>Abbrechen</button><button class="btn primary" id="cttSave"><i data-lucide="check"></i>Für Klasse übernehmen</button></div>`, { refresh: draw });
+    $('#cttCls').onchange = e => { classTT.cls = e.target.value; classTT.slots = {}; classTT.meta = {}; draw(); };
+    $('#cttFrom').onchange = e => { classTT.validFrom = e.target.value || iso(TODAY); };
+    $$('[data-ctt]').forEach(b => b.onclick = () => {
+      const [day, hour] = b.dataset.ctt.split(':');
+      const cycle = ['anwesend', 'frei', 'sport', 'nachVereinbarung'];
+      const daySlots = classTT.slots[day] || (classTT.slots[day] = {});
+      const dayMeta = classTT.meta[day] || (classTT.meta[day] = {});
+      const cur = daySlots[hour] || 'anwesend';
+      const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+      if (next === 'anwesend') { delete daySlots[hour]; delete dayMeta[hour]; } else { daySlots[hour] = next; dayMeta[hour] = 'class'; }
+      const k = SLOT_KINDS[next];
+      b.style.borderColor = k.color; b.style.color = k.color;
+      b.innerHTML = hour + (next !== 'anwesend' ? `<small>${k.label}</small>` : '');
+      icons();
+    });
+    $('#cttSave').onclick = () => {
+      const affected2 = members.filter(x => x.cls === classTT.cls);
+      const vf = classTT.validFrom;
+      let updated = 0;
+      affected2.forEach(p => {
+        // Bestehenden wirksamen Stundenplan der Person laden
+        const existing = timetableFor(p.id, TODAY);
+        const slots = JSON.parse(JSON.stringify(existing?.slots || {}));
+        const meta = JSON.parse(JSON.stringify(existing?.meta || {}));
+        // Klassen-Sync: nur classSet-Plätze und leere Plätze ändern
+        Object.entries(classTT.slots).forEach(([day, hs]) => {
+          slots[day] = slots[day] || {};
+          meta[day] = meta[day] || {};
+          Object.entries(hs).forEach(([hour, v]) => {
+            const isIndividual = meta[day]?.[hour] === 'individual';
+            if (isIndividual) return; // Individual-Abweichung nicht überschreiben
+            if (v === 'anwesend') { delete slots[day][hour]; delete meta[day][hour]; }
+            else { slots[day][hour] = v; meta[day][hour] = 'class'; }
+          });
+        });
+        // Alten Eintrag mit gleichem validFrom ersetzen
+        timetables = (timetables || []).filter(t => !(t.memberId === p.id && (t.validFrom || '') === vf));
+        const hasAny = Object.values(slots).some(d => Object.keys(d).length);
+        if (hasAny) timetables.push({ id: Date.now() + p.id, memberId: p.id, validFrom: vf, validTo: existing?.validTo || null, slots, meta });
+        updated++;
+      });
+      save(); renderAll(); closeModal();
+      toast(`Stundenplan für ${updated} Person(en) der Klasse ${classTT.cls} aktualisiert`);
+    };
+    icons();
+  };
+  draw();
+}
+$('#classTTBtn')?.addEventListener?.('click', openClassTimetable);

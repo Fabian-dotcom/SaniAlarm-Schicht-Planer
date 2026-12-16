@@ -37,6 +37,8 @@ const DEFAULT_SETTINGS = { perShift: 2, fair: true, weekday: true, friMon: true,
   targetAusb: 2,   // Ziel: 2 AUSB pro Dienst (Verstoß = teuer, aber möglich)
   minRestDays: 6,  // Wochenabstand in Tagen (6–7 = Wochenende frei), weich brechbar wenn sonst AUSB leidet
   shiftHour: 3,    // Dienst-Slot (Stunde) für Stundenplan-Abgleich
+  // Issue #180 Stufe 2: Doppelbelegung zur AUSB-Absicherung (Opt-in, Schicht wächst bis maxShift)
+  preferDoubleBooking: false,
   // Issue #76: Harte Mindestbesetzung pro Dienst (Standard = perShift, also normale Logik)
   minPerShift: 1,
   // Saniraum (optional, additiv): fehlt das Feld, gilt DEFAULT_LOCATION. Alte Exporte bleiben gültig.

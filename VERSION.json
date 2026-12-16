@@ -1,7 +1,7 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.9.0",
+  "version": "4.9.1",
   "build": "2026.12.16",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
@@ -119,6 +119,12 @@
       "version": "4.9.0",
       "epoch": "web-app",
       "note": "Stundenplan-Setter (#179) inkl. Sport-Slots (#183): stundengenaue Verfuegbarkeit, Solver/Notfall beachten frei/sport; Regelwerk 2.0 (#180): AUSB-Ziel priorisiert, Wochenabstand availability-abhaengig brechbar",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.9.1",
+      "epoch": "web-app",
+      "note": "Klassen-Stundenplan (#184): Sport/Frei fuer ganze Klasse; Wochenabstand Fr-Ueber-Wochenende-OK (#180); Wochenansicht mit Stundenraster (#185); Doppelbelegung Opt-in (#180 Stufe 2)",
       "since": "2026-12"
     }
   ]
