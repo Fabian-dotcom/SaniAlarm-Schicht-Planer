@@ -162,10 +162,9 @@ function renderSettings() {
   $('#dataCard').innerHTML = `<div class="card-head"><h2>Daten &amp; Backup (.sani)</h2></div>
     <div class="set-row"><span>Lokale Datenbank<small id="dbInfo">${dbInfo()}</small></span><span class="status-pill ok" id="storeMode">DB: ${window.SaniStore ? (window.SaniStore.cryptoEnabled ? 'verschlüsselt' : 'aktiv') : 'JSON'}</span></div>
     <div class="form-row" style="margin-top:8px;gap:8px">
-      <button class="btn ghost small" id="dbConvert" title="Alle Daten vom JSON-Blob in die strukturierte Datenbank übernehmen (Issue #181)"><i data-lucide="database-zap"></i>In DB konvertieren</button>
-      <button class="btn ghost small" id="dbVerify" title="Prüfen, ob DB und JSON identisch sind"><i data-lucide="shield-check"></i>DB prüfen</button>
+      <button class="btn ghost small" id="dbConvert"><i data-lucide="database-zap"></i>In DB konvertieren</button>
+      <button class="btn ghost small" id="dbVerify"><i data-lucide="shield-check"></i>DB prüfen</button>
     </div>
-    <p class="muted-s" style="margin-top:6px"><b>Ablösung des JSON-Blobs (#181):</b> Die App speichert strukturiert in einer IndexedDB (sensible Bereiche verschlüsselt, s. Datenschutz-Karte). Der JSON-Export <b>.saniteam</b> bleibt als <i>Backup- und Austauschformat</i> erhalten – Import/Export funktionieren unverändert. Wichtig: JSON-Dateien aus alten Versionen werden beim Import automatisch in die DB konvertiert; direkte JSON-Bearbeitung wird nicht mehr unterstützt.</p>
     <div class="export-grid">
       <button class="ex-btn" id="bkExport"><span class="ei"><i data-lucide="download"></i></span><span>Komplett-Backup<small>.saniteam exportieren</small></span></button>
       <button class="ex-btn" id="bkImport"><span class="ei"><i data-lucide="upload"></i></span><span>Importieren<small>.sani / .saniteam laden</small></span></button>
