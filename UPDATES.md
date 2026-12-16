@@ -334,3 +334,19 @@ Verfügbarkeit ✓, Konflikt-Erkennung ✓, Solver mit Stundenplan-Filter ✓ (9
 - **Tests**: 3 neue Store-Tests (Fallback-Round-trip, Cipher-Text-on-Disk,
   falsche-Passphrase-Erkennung) – 3/3 grün.
 - **Phase 3 (Passkey/Biometrie über WebAuthn-PRF)** folgt in einem eigenen Release.
+
+### v4.10.0 · 2026-12-16 – Storage 2.0 Phase 3: Passkey/Biometrie (#181) & Projekt-Pflege
+
+- **Passkey-Entsperrung (#181 Phase 3)**: Face ID / Fingerabdruck / Windows Hello /
+  Geräte-PIN via WebAuthn-PRF-Extension – aus dem Passkey-Secret wird der
+  AES-Schlüssel abgeleitet (passwortlos + verschlüsselt, gerätegebunden).
+  `setupPasskey()` / `unlockPasskey()` in `js/store.js`, Buttons in der
+  Datenschutz-Karte (Einrichtung/Entsperrung je nach Zustand).
+- Fallback-Kette: Passkey → Passphrase; ohne beides bleiben sensible Daten gesperrt.
+- **Projekt-Pflege**: Android-Altlasten lokal entfernt (~129 MB: `app/`, `build/`,
+  `.gradle/`, `.kotlin/`, `URSPRUNG/` – waren bereits nicht im Git); README vollständig
+  auf Web-App-Stand gebracht (Start ohne Build, Handy-Paket, Datenschutz-Abschnitt,
+  neue Feature-Liste, Test-/Tooling-Abschnitt).
+- Hintergrund für Handy-Builds: `css/`, `js/`, `icons/`, `manifest.json`, `sw.js`,
+  `VERSION.json`, `index.html` reichen vollständig; Daten in `.saniteam` + verschlüsselt
+  im IndexedDB-Store.

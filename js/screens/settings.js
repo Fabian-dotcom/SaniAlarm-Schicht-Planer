@@ -132,7 +132,11 @@ function renderSettings() {
         <input class="inp" type="password" id="encPass" placeholder="Passphrase für Verschlüsselung" autocomplete="new-password" style="max-width:220px">
         <button class="btn ghost small" id="encUnlock"><i data-lucide="lock-open"></i>Aktivieren</button>
       </div>
-      <p class="muted-s" style="margin-top:6px">Nach der Aktivierung werden sensible Daten verschlüsselt gespeichert. Ohne Passphrase sind sie nicht lesbar – vergiss sie nicht! (Passkey/Biometrie folgt in einer späteren Phase.)</p>
+      <div class="form-row" style="margin-top:6px;gap:8px">
+        <button class="btn ghost small" id="passkeySetup" ${window.SaniStore?.hasPasskey?.() ? 'hidden' : ''}><i data-lucide="fingerprint"></i>Passkey einrichten (Fingerabdruck/Gesicht/Windows Hello)</button>
+        <button class="btn ghost small" id="passkeyUnlock" ${window.SaniStore?.hasPasskey?.() ? '' : 'hidden'}><i data-lucide="fingerprint"></i>Mit Passkey entsperren</button>
+      </div>
+      <p class="muted-s" style="margin-top:6px">Nach der Aktivierung werden sensible Daten verschlüsselt gespeichert. Ohne Passphrase sind sie nicht lesbar – vergiss sie nicht! Passkey: gerätegebundene Entsperrung per Biometrie (#181 Phase 3). Beim Passkey-Reset die Passphrase behalten, sonst sind die Daten weg.</p>
     </div>
     <div class="algo" style="margin-top:10px"><b>Schulstruktur:</b> Zeiten der Schulstunden anpassen (gilt für Zeitraster & Stundenplan).</div>
     <div class="algo" id="schoolTimesEditor" style="margin-top:6px">
@@ -276,6 +280,31 @@ function renderSettings() {
         save(); // sofort spiegeln (verschlüsselt)
       } else {
         toast(res.reason === 'wrong-passphrase' ? 'Falsche Passphrase' : 'WebCrypto nicht verfügbar', true);
+      }
+    };
+    // Issue #181 Phase 3: Passkey/Biometrie
+    const pkSetup = $('#passkeySetup'), pkUnlock = $('#passkeyUnlock');
+    if (pkSetup) pkSetup.onclick = async () => {
+      const res = await window.SaniStore.setupPasskey('SaniAlarm');
+      if (res.ok) {
+        pkSetup.hidden = true; pkUnlock.hidden = false;
+        const pill = $('#storeEnc'); if (pill) pill.textContent = 'aktiv (Passkey)';
+        toast('Passkey eingerichtet – Entsperrung jetzt per Biometrie möglich');
+        save();
+      } else if (res.reason === 'no-webauthn' || res.reason === 'no-prf-support') {
+        toast('Passkey/PRF wird von diesem Gerät nicht unterstützt – nutze die Passphrase', true);
+      } else if (res.reason !== 'abgebrochen') {
+        toast('Passkey-Fehler: ' + res.reason, true);
+      }
+    };
+    if (pkUnlock) pkUnlock.onclick = async () => {
+      const res = await window.SaniStore.unlockPasskey();
+      if (res.ok) {
+        const pill = $('#storeEnc'); if (pill) pill.textContent = 'aktiv (Passkey)';
+        toast('Entsperrt – sensible Daten verfügbar');
+        save();
+      } else if (res.reason !== 'abgebrochen') {
+        toast(res.reason === 'no-passkey' ? 'Kein Passkey eingerichtet' : 'Entsperrung fehlgeschlagen: ' + res.reason, true);
       }
     };
   }

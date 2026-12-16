@@ -44,6 +44,66 @@
     return { key, salt: b64(salt) };
   }
 
+  // ---------- Issue #181 Phase 3: Passkey/Biometrie via WebAuthn-PRF ----------
+  // Der Passkey selbst verschlüsselt nichts – aber mit der prf-Extension leiten wir
+  // aus dem Passkey-Secret einen AES-Key ab (passwortlose Entsperrung, gerätegebunden).
+  const RP_NAME = 'SaniAlarm';
+  function prfSupported() { return !!root.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== undefined; }
+
+  async function b64urlToBuf(s) { return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); }
+  function bufToB64url(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+
+  /** Passkey registrieren (Face ID / Fingerabdruck / Windows Hello / PIN). */
+  async function registerPasskey(userName) {
+    if (!root.PublicKeyCredential) return { ok: false, reason: 'no-webauthn' };
+    const userId = crypto.getRandomValues(new Uint8Array(16));
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    try {
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: RP_NAME },
+          user: { id: userId, name: userName, displayName: userName },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'required' },
+          extensions: { prf: {} },
+        },
+      });
+      const ext = cred.getClientExtensionResults()?.prf;
+      if (!ext?.results?.first) return { ok: false, reason: 'no-prf-support' };
+      // PRF-Ergebnis (32 Bytes) als KEK-Material nutzen
+      const prfOut = new Uint8Array(ext.results.first);
+      const key = await crypto.subtle.importKey('raw', prfOut, 'AES-GCM', false, ['encrypt', 'decrypt']);
+      return { ok: true, credentialId: bufToB64url(cred.rawId), key };
+    } catch (e) {
+      return { ok: false, reason: e.name === 'NotAllowedError' ? 'abgebrochen' : e.message };
+    }
+  }
+
+  /** Mit registriertem Passkey entsperren (Biometrie-Prompt). */
+  async function unlockWithPasskey(credentialId) {
+    if (!root.PublicKeyCredential) return { ok: false, reason: 'no-webauthn' };
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    try {
+      const assertion = await navigator.credentials.get({
+        publicKey: {
+          challenge,
+          rpId: location.hostname,
+          allowCredentials: credentialId ? [{ type: 'public-key', id: await b64urlToBuf(credentialId) }] : [],
+          userVerification: 'required',
+          extensions: { prf: { eval: { first: enc.encode('sanialarm-kek-v1') } } },
+        },
+      });
+      const ext = assertion.getClientExtensionResults()?.prf;
+      if (!ext?.results?.first) return { ok: false, reason: 'no-prf-support' };
+      const prfOut = new Uint8Array(ext.results.first);
+      const key = await crypto.subtle.importKey('raw', prfOut, 'AES-GCM', false, ['encrypt', 'decrypt']);
+      return { ok: true, key };
+    } catch (e) {
+      return { ok: false, reason: e.name === 'NotAllowedError' ? 'abgebrochen' : e.message };
+    }
+  }
+
   async function encryptJSON(key, obj) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)));
@@ -90,7 +150,36 @@
     SENSITIVE,
     get cryptoEnabled() { return !!cryptoKey; },
 
-    /** Entsperrt die Verschlüsselung (Passphrase ODER später WebAuthn-PRF). */
+    /** Issue #181 Phase 3: Passkey registrieren + sofort als Entsperr-Methode aktivieren. */
+    async setupPasskey(userName) {
+      const reg = await registerPasskey(userName || 'SaniAlarm-Nutzer');
+      if (!reg.ok) return reg;
+      cryptoKey = reg.key;
+      const record = { salt: null, passkey: { credentialId: reg.credentialId } };
+      const db = await openDB();
+      if (db) await idbSet(db, '__kek', record);
+      localStorage.setItem('sanialarm.kek', JSON.stringify({ passkey: record.passkey }));
+      return { ok: true };
+    },
+
+    /** Issue #181 Phase 3: Mit Passkey/Biometrie entsperren. */
+    async unlockPasskey() {
+      const db = await openDB();
+      let record = db ? await idbGet(db, '__kek') : null;
+      if (!record?.passkey) record = JSON.parse(localStorage.getItem('sanialarm.kek') || 'null');
+      if (!record?.passkey?.credentialId) return { ok: false, reason: 'no-passkey' };
+      const res = await unlockWithPasskey(record.passkey.credentialId);
+      if (!res.ok) return res;
+      cryptoKey = res.key;
+      return { ok: true };
+    },
+
+    hasPasskey() {
+      try { const r = JSON.parse(localStorage.getItem('sanialarm.kek') || 'null'); return !!r?.passkey?.credentialId; }
+      catch (e) { return false; }
+    },
+
+    /** Entsperrt die Verschlüsselung (Passphrase ODER Passkey). */
     async unlock(passphrase) {
       if (!root.crypto?.subtle) return { ok: false, reason: 'no-webcrypto' };
       const db = await openDB();

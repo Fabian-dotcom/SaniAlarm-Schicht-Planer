@@ -14,7 +14,7 @@
   "use strict";
   const APP_VERSION = {
     app: "SaniAlarm",
-    version: "4.9.2",
+    version: "4.10.0",
     build: "2026.12.16",
     schemaVersion: 2,
     channel: "desktop-webapp",
