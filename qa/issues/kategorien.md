@@ -1,4 +1,10 @@
-# Issue-Kategorien (Stand 2026-12-13, alle OPEN inkl. #178)
+# Issue-Kategorien (Stand 2026-12-14, alle OPEN inkl. #178)
+
+## P0 – Neu angelegt, HOHE Priorität (Nutzer-Anforderung 2026-12-14)
+- **#179 Stundenplan-Setter pro Person** (manuell; Datenbasis für stundengenaue Verfügbarkeit)
+- **#180 Regelwerk 2.0** (AUSB 1–2 pro Team priorisieren, Wochenabstand 6–7 Tage availability-abhängig brechbar, Doppelbelegung statt Tagessperre)
+- **#181 Storage 2.0** (DB-Layer statt JSON-Blob, AES-Verschlüsselung, Passkey/Biometrie, DSGVO-Checkliste)
+- #182 Untis-Anbindung (**niedrige Priorität**, nur Import später)
 
 ## A – Notfall / Krank / Tageslogik (klein, code-nah)
 
