@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SaniAlarm – Schichtplaner (Desktop)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.json">
+<!-- Inline-Favicon: verhindert den automatischen /favicon.ico-404 und funktioniert offline -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23272727'/%3E%3Cpath d='M32 10c-7 11-14 16-14 25a14 14 0 0 0 28 0c0-9-7-14-14-25z' fill='%23FFF'/%3E%3Cpath d='M32 22c-3 5-6 7-6 12a6 6 0 0 0 12 0c0-5-3-7-6-12z' fill='%23DC3545'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Hauptnavigation">
+    <div class="brand"><span class="logo"><i data-lucide="siren"></i></span><span class="brand-t">SaniAlarm<small>Schichtplaner</small></span></div>
+    <nav class="nav" id="nav">
+      <button data-tab="home" aria-current="page"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></button>
+      <button data-tab="members"><i data-lucide="users"></i><span>Kartei</span></button>
+      <button data-tab="log"><i data-lucide="clipboard-list"></i><span>Einsatz-Log</span></button>
+      <button data-tab="stats"><i data-lucide="chart-no-axes-column"></i><span>Statistik</span></button>
+      <button data-tab="settings"><i data-lucide="settings"></i><span>Einstellungen</span></button>
+    </nav>
+    <div class="side-foot">
+      <div class="db-pill"><i data-lucide="database"></i><span id="dbState">Lokal gespeichert</span></div>
+      <div class="ver-pill" id="verPill" title="App-Version"></div>
+      <div class="me" id="meBox"></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- DASHBOARD -->
+    <section class="screen active" id="s-home" aria-label="Dashboard">
+      <header class="page-head">
+        <div><h1 id="hello">Hallo</h1><p class="sub" id="todayLine"></p></div>
+        <div class="head-actions">
+          <button class="btn ghost icon-only" id="undoBtn" disabled title="Nichts rückgängig zu machen" aria-label="Letzte Änderung rückgängig machen"><i data-lucide="undo-2"></i><span class="undo-count" id="undoCount" hidden></span></button>
+          <button class="btn danger" id="panicBtn" title="Sofortige Prüfung auf spontane Krankmeldungen und AUSB-Ausfall"><i data-lucide="siren"></i><span>Morgen-Notfall</span></button>
+          <button class="btn ghost" id="blockBtn"><i data-lucide="calendar-x"></i>Sperrtag</button>
+          <button class="btn ghost" id="forecastBtn" title="Prognose anzeigen, bevor der Plan neu berechnet wird"><i data-lucide="telescope"></i>Vorschau</button>
+          <button class="btn ghost" id="exportBtn"><i data-lucide="share-2"></i>Teilen</button>
+          <button class="btn primary" id="generate"><i data-lucide="sparkles"></i><span>Plan generieren</span></button>
+        </div>
+      </header>
+      <div class="plan-range" aria-label="Zeitraum für die Plangenerierung">
+        <label>Generieren von <input class="inp" id="generateFrom" type="date"></label>
+        <label>bis <input class="inp" id="generateTo" type="date"></label>
+        <label class="generate-mode">Belegung
+          <select class="inp" id="generateMode">
+            <option value="empty">Nur unbelegte Tage</option>
+            <option value="repair">Reparatur: nur offene/konfliktbehaftete Tage neu besetzen</option>
+            <option value="replace">Ausgewählte Tage neu optimieren</option>
+            <option value="replaceAll">Alles neu planen (auch fixierte Tage)</option>
+          </select>
+        </label>
+        <span class="muted-s" id="generateModeHint">Nur noch unbelegte Schultage in diesem Zeitraum werden geplant.</span>
+      </div>
+      <div id="panicBanner"></div>
+      <div id="onboardingCard" hidden></div>
+      <div class="stats" id="stats"></div>
+      <div class="dash">
+        <div class="card cal-card">
+          <div class="cal-head">
+            <h2 id="calTitle"></h2>
+            <div class="cal-nav">
+              <button class="btn small ghost" id="todayBtn">Heute</button>
+              <button class="btn small ghost" id="viewToggle" aria-pressed="false" title="Zwischen Monats- und Stunden-Wochenansicht wechseln (#186)"><i data-lucide="calendar-range"></i>Woche</button>
+              <button class="btn small ghost" id="bulkModeBtn" aria-pressed="false"><i data-lucide="square-check-big"></i>Auswählen</button>
+              <button class="icon-btn" id="prevM" aria-label="Vorheriger Monat"><i data-lucide="chevron-left"></i></button>
+              <button class="icon-btn" id="nextM" aria-label="Nächster Monat"><i data-lucide="chevron-right"></i></button>
+            </div>
+          </div>
+          <div class="weekdays" aria-hidden="true"><div>Mo</div><div>Di</div><div>Mi</div><div>Do</div><div>Fr</div></div>
+          <div class="days" id="days"></div>
+          <div class="week-grid" id="weekGrid" hidden></div>
+          <div class="bulk-bar" id="bulkBar" hidden>
+            <span class="muted-s" id="bulkCount">0 Tage ausgewählt</span>
+            <button class="btn small ghost" id="bulkClear"><i data-lucide="eraser"></i>Tage leeren</button>
+            <button class="btn small ghost" id="bulkSwap"><i data-lucide="arrow-left-right"></i>Tage tauschen</button>
+            <button class="btn small ghost" id="bulkSelectAll"><i data-lucide="check-check"></i>Alle wählen</button>
+            <button class="btn small danger" id="bulkCancel"><i data-lucide="x"></i>Auswahl aufheben</button>
+            <button class="btn small primary" id="bulkFill"><i data-lucide="sparkles"></i>Voll belegen</button>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--green)"></i>Besetzt</span>
+            <span><i class="dot" style="background:var(--orange)"></i>Warnung (SPR/REG/x/y)</span>
+            <span><i class="dot" style="background:var(--red)"></i>Konflikt / offen</span>
+            <span><i class="dot" style="background:var(--purple)"></i>Sperrtag</span>
+          </div>
+        </div>
+        <div class="side-col">
+          <button class="next" id="nextShift"></button>
+          <div class="card detail" id="dayDetail" aria-live="polite"></div>
+        </div>
+        <div class="card"><div class="card-head"><h2>Sperrtage &amp; Verhinderungen</h2><button class="btn small ghost" data-new-block=""><i data-lucide="plus"></i>Neu</button></div><div id="blockList"></div></div>
+        <div class="card"><div class="card-head"><h2 id="loadTitle">Geplante Dienste</h2><span class="muted-s">pro Person im Monat</span></div><div id="loadBars"></div></div>
+      </div>
+    </section>
+
+    <!-- KARTEI -->
+    <section class="screen" id="s-members" aria-label="Personen-Kartei">
+      <header class="page-head">
+        <div><h1>Kartei <span class="count" id="memCount"></span></h1><p class="sub">Mitglieder, Teams und Verfügbarkeit verwalten</p></div>
+        <div class="head-actions">
+          <button class="btn ghost" id="memQrInvite"><i data-lucide="qr-code"></i><span>QR-Code Einladung</span></button>
+          <button class="btn ghost" id="classTTBtn" title="Sport-/Freistunden für eine ganze Klasse setzen (#184)"><i data-lucide="users"></i>Klassen-Stundenplan</button>
+          <button class="btn primary" id="addMember"><i data-lucide="user-plus"></i><span>Mitglied hinzufügen</span></button>
+        </div>
+      </header>
+      <div class="toolbar">
+        <div class="search"><i data-lucide="search"></i><label class="sr-only" for="q">Suche</label><input id="q" type="search" placeholder="Name oder Klasse suchen" autocomplete="off"></div>
+        <div class="select"><label class="sr-only" for="stufe">Stufe</label><select id="stufe"><option value="">Alle Stufen</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">Q1</option><option value="12">Q2</option><option value="13">Q3</option><option value="14">Q4</option></select><i data-lucide="chevron-down"></i></div>
+        <button class="fchip" aria-pressed="false" data-filter="ausb">Ausgebildet</button>
+        <button class="fchip" aria-pressed="false" data-filter="springer">Springer</button>
+        <button class="fchip" aria-pressed="false" data-filter="trainee">In Ausbildung</button>
+        <button class="fchip" aria-pressed="false" data-filter="noteam">Ohne Team</button>
+        <button class="fchip" aria-pressed="false" data-filter="off">Abwesend</button>
+        <span class="muted-s" id="resultInfo" style="margin-left:auto"></span>
+      </div>
+      <div class="members-grid">
+        <div class="card table-card"><div class="table-wrap"><table class="tbl" id="memTable"></table></div></div>
+        <div class="card"><div class="card-head"><h2>Teams</h2><span class="muted-s" id="teamCount"></span></div><div id="teamPanel"></div></div>
+      </div>
+    </section>
+
+    <!-- EINSATZ-LOG -->
+    <section class="screen" id="s-log" aria-label="Einsatz-Log">
+      <header class="page-head"><div><h1>Einsatz-Log</h1><p class="sub">Echte Alarme erfassen – Soll gegen Ist</p></div></header>
+      <div class="log-grid">
+        <div class="card">
+          <div class="date-row">
+            <button class="icon-btn" id="logPrev" aria-label="Vorheriger Tag"><i data-lucide="chevron-left"></i></button>
+            <div class="dc"><span class="muted-s">Alarm vom</span><b id="logDate"></b></div>
+            <button class="icon-btn" id="logNext" aria-label="Nächster Tag"><i data-lucide="chevron-right"></i></button>
+          </div>
+          <div class="form-row">
+            <label>Uhrzeit<input class="inp" type="time" id="logTime"></label>
+            <label>Ortstyp
+              <select class="inp" id="logPlaceType">
+                <option value="special">Spezialbereich (Sporthalle, Hof ...)</option>
+                <option value="room">Klassenraum (A-/B-/C-123)</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-row" id="placeSpecialRow">
+            <label>Spezialort
+              <select class="inp" id="logPlaceSpecial">
+                <option>Sporthalle</option>
+                <option>Schulhof</option>
+                <option>Mensa</option>
+                <option>Sanitätsraum B014</option>
+                <option>Sekretariat / Verwaltung</option>
+                <option>Pausenhalle / Foyer</option>
+                <option>Bibliothek</option>
+                <option>Außengelände / Sportplatz</option>
+                <option value="custom">Sonstiger Ort (Freitext) ...</option>
+              </select>
+            </label>
+            <label id="placeCustomWrap" hidden>Freitext Ort
+              <input class="inp" id="logPlaceCustom" placeholder="z. B. Fahrradkeller, Parkplatz" autocomplete="off">
+            </label>
+          </div>
+          <div class="place-room-box" id="placeRoomRow" hidden>
+            <div class="room-inputs">
+              <label>Gebäude
+                <select class="inp" id="logBuilding">
+                  <option value="A">Gebäude A</option>
+                  <option value="B" selected>Gebäude B</option>
+                  <option value="C">Gebäude C</option>
+                </select>
+              </label>
+              <label>Etage
+                <select class="inp" id="logFloor">
+                  <option value="0">0 (EG / Erdgeschoss)</option>
+                  <option value="1" selected>1 (1. Obergeschoss)</option>
+                  <option value="2">2 (2. Obergeschoss)</option>
+                  <option value="3">3 (3. Obergeschoss)</option>
+                </select>
+              </label>
+              <label>Raumnummer
+                <input class="inp" type="number" id="logRoomNr" min="1" max="99" value="14" placeholder="z. B. 14">
+              </label>
+            </div>
+            <div class="room-preview">
+              <span class="preview-badge" id="roomPreview">B-114</span>
+              <small id="roomExplanation">Gebäudeteil B · 1. Etage · Raum 14</small>
+            </div>
+          </div>
+          <span class="form-label">Art des Einsatzes</span>
+          <div class="chips" id="logTypes" role="group" aria-label="Art des Einsatzes"></div>
+          
+          <!-- Erweiterte Protokoll-Checklisten -->
+          <div class="protocol-box">
+            <span class="form-label" style="margin-bottom:6px">Notfall-Checkliste &amp; Weiterleitung</span>
+            <div class="check-grid">
+              <label class="c-box"><input type="checkbox" id="logCall112"><span><i data-lucide="phone-call"></i>112 gerufen</span></label>
+              <label class="c-box"><input type="checkbox" id="logSekretariat"><span><i data-lucide="bell"></i>Sekretariat informiert</span></label>
+              <label class="c-box"><input type="checkbox" id="logRtwGate"><span><i data-lucide="navigation"></i>RTW-Einweisung Schultor</span></label>
+              <label class="c-box"><input type="checkbox" id="logGuv"><span><i data-lucide="file-check-2"></i>GUV-Unfallbericht erforderlich</span></label>
+            </div>
+          </div>
+
+          <!-- Materialverbrauch / Lagerbestand -->
+          <div class="inventory-box">
+            <div class="inv-head"><span class="form-label">Materialverbrauch bei diesem Einsatz</span><button class="btn small ghost" type="button" id="openInvBtn"><i data-lucide="boxes"></i>Lagerbestand</button></div>
+            <div class="inv-counter-grid" id="logInvCounters"></div>
+          </div>
+
+          <label class="form-label" for="logNote">Notiz &amp; Erstversorgung</label>
+          <input class="inp" id="logNote" placeholder="z. B. Kühlpack aufgelegt, Wunde desinfiziert, Eltern informiert" autocomplete="off">
+          <div class="soll-row">
+            <div><span>Soll</span><b id="soll">0</b></div><div><span>Ist</span><b id="ist">0</b></div><div><span>Spontan</span><b id="spont">0</b></div>
+          </div>
+          <div class="card-head" style="margin-top:6px"><h2>Eingeteilte Sanis</h2></div>
+          <div class="list" id="logList"></div>
+          <button class="btn ghost wide" id="addHelper" aria-expanded="false" style="margin-top:8px"><i data-lucide="plus"></i>Spontanen Helfer hinzufügen</button>
+          <div class="picker" id="picker" hidden></div>
+          <button class="btn primary wide" id="saveLog" style="margin-top:14px"><i data-lucide="save"></i>Log speichern &amp; Statistik aktualisieren</button>
+        </div>
+        <div class="card"><div class="card-head"><h2>Letzte Einsätze</h2></div><div class="history" id="history"></div></div>
+      </div>
+    </section>
+
+    <!-- STATISTIK -->
+    <section class="screen" id="s-stats" aria-label="Statistik">
+      <header class="page-head">
+        <div><h1>Statistik & Fairness</h1><p class="sub">Kennzahlen, Verteilung und Regel-Metriken</p></div>
+      </header>
+      <div class="chips" id="tf" role="group" aria-label="Zeitraum">
+        <button class="fchip" aria-pressed="false" data-tf="month">Dieser Monat</button>
+        <button class="fchip" aria-pressed="false" data-tf="term">Dieses Schuljahr</button>
+        <button class="fchip" aria-pressed="false" data-tf="90">Letzte 90 Tage</button>
+        <button class="fchip" aria-pressed="true" data-tf="total">Gesamt</button>
+      </div>
+      <div class="chips" id="mv" role="group" aria-label="Metrik" style="margin-top:6px">
+        <button class="fchip" aria-pressed="true" data-mv="ready">Bereitschaften</button>
+        <button class="fchip" aria-pressed="false" data-mv="alarm">Tatsächliche Einsätze</button>
+        <button class="fchip" aria-pressed="false" data-mv="fair">Gesamtindex (Fairness-bereinigt)</button>
+        <button class="fchip" id="traineeStatToggle" aria-pressed="false" title="Auszubildende in die Statistik einbeziehen oder ausblenden"><i data-lucide="graduation-cap"></i> Azubis einbeziehen</button>
+      </div>
+      <div class="stats" id="summary"></div>
+      <div class="stats-grid">
+        <div class="card"><div class="card-head"><h2>Belastungsverteilung</h2><span class="muted-s">Ø = 100 % · VK-Ziel &lt; 15 %</span></div><div class="bars" id="bars"></div>
+          <p class="muted-s" style="margin-top:8px">Auf eine Person klicken für das Aktivitäts-Profil (Heatmap & Verlauf).</p>
+        </div>
+        <div class="side-col">
+          <div class="card"><div class="card-head"><h2>Schicht nachtragen</h2></div>
+            <form class="form" id="addShift">
+              <div class="seg" id="shiftMode" role="group" aria-label="Wer">
+                <button type="button" aria-pressed="true" data-smode="person">Person</button>
+                <button type="button" aria-pressed="false" data-smode="team">Team</button>
+              </div>
+              <label id="shiftPersonRow">Person<select class="inp" id="shiftPerson"></select></label>
+              <label id="shiftTeamRow" hidden>Team<select class="inp" id="shiftTeam"></select></label>
+              <div id="shiftExtraBox" hidden>
+                <label class="c-box"><input type="checkbox" id="shiftDeviation"><span>Abweichung: zusätzliche Springer eintragen</span></label>
+                <div class="picker" id="shiftExtraPicker" hidden></div>
+              </div>
+              <label>Datum<input class="inp" type="date" id="shiftDate" required></label>
+              <button class="btn dark wide" type="submit"><i data-lucide="plus"></i>Schicht nachtragen</button>
+            </form>
+          </div>
+          <div class="card"><div class="card-head"><h2>Prüfungsphase</h2><span class="muted-s">nächste 2 Monate</span></div><div id="exams"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EINSTELLUNGEN -->
+    <section class="screen" id="s-settings" aria-label="Einstellungen">
+      <header class="page-head"><div><h1>Einstellungen</h1><p class="sub">Regeln für den Plan-Generator und Datenverwaltung</p></div></header>
+      <div class="settings-grid">
+        <div class="card" id="versionCard"></div>
+        <div class="card" id="rulesCard"></div>
+        <div class="card" id="dataCard"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<dialog id="modal" aria-labelledby="mTitle"><div class="modal-card" id="modalBody"></div></dialog>
+<div class="toast" id="toast" role="status"><i data-lucide="circle-check"></i><span></span></div>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js')
+      .then(() => console.log('SaniAlarm Offline-Modus bereit!'))
+      .catch(err => console.error('SW Error:', err));
+  }
+</script>
+<script src="js/version.js"></script>
+<script src="js/store.js"></script>
+<script src="js/undo.js"></script>
+<script src="js/solver.js"></script>
+<script src="js/metrics.js"></script>
+<script src="js/core.js"></script>
+<!-- Kern-UI (Toast, Modal, Navigation) -->
+<script src="js/ui.js"></script>
+<!-- Screen-Module, gleicher globaler Scope, Reihenfolge = Initialisierungsreihenfolge -->
+<script src="js/screens/dashboard.js"></script>
+<script src="js/screens/bulk.js"></script>
+<script src="js/screens/generate.js"></script>
+<script src="js/screens/members.js"></script>
+<script src="js/screens/export.js"></script>
+<script src="js/screens/log.js"></script>
+<!-- events.js bringt openSubstituteModal & Co. – muss vor stats.js/settings.js laufen -->
+<script src="js/screens/events.js"></script>
+<script src="js/screens/stats.js"></script>
+<script src="js/screens/settings.js"></script>
+</body>
+</html>

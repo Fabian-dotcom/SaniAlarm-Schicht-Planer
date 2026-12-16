@@ -1,0 +1,151 @@
+{
+  "app": "SaniAlarm",
+  "name": "SaniAlarm Schichtplaner",
+  "version": "4.11.0",
+  "build": "2026.12.16",
+  "schemaVersion": 2,
+  "channel": "desktop-webapp",
+  "ogVersion": "3.0.0",
+  "history": [
+    {
+      "version": "3.0.0",
+      "epoch": "android-app",
+      "note": "Native Android-App (Kotlin), .saniteam-Dateiformat, 6 Tabs",
+      "until": "2026-11"
+    },
+    {
+      "version": "4.0.0",
+      "epoch": "web-app",
+      "note": "Umstieg auf Web-App (HTML/CSS/JS, PWA, Offline-Cache); Solver, Fairness-Engine, Krankmodul, Saniraum, Statistik-Umschalter",
+      "since": "2026-11"
+    },
+    {
+      "version": "4.3.0",
+      "epoch": "web-app",
+      "note": "Notfall-Wechsellogik zentralisiert und repariert; Versionsanzeige + appVersion in Exporten",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.4.0",
+      "epoch": "web-app",
+      "note": "ui.js in Screens aufgeteilt; Undo-Stack (20 Schritte, Strg+Z); Mobil ohne H-Scroll; kompaktes Dashboard",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.4.1",
+      "epoch": "web-app",
+      "note": "Fix: isSickOn als Function gehoisted (TDZ-Fehler beim Morgen-Notfall); events.js vor stats.js/settings.js geladen",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.4.2",
+      "epoch": "web-app",
+      "note": "Doku: README vollstaendig aktualisiert, UPDATES.md (Entwicklungsgeschichte ab v3.0.0) angelegt",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.4.3",
+      "epoch": "web-app",
+      "note": "MVP-Stand: Einzeldatei-Build dist/SaniAlarm.html (offline, localStorage), Check-Skript qa/dist-check.mjs, GitHub-Release mit Handy-Download",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.4.4",
+      "epoch": "web-app",
+      "note": "Korrektur-Release nach defektem 4.4.3: Screen-Renderer lazy aufgeloest, Boot-Fix, onScreenShown-Hook, gepruefte Standalone-Builds",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.5.0",
+      "epoch": "web-app",
+      "note": "Versions-/Update-Card in den Einstellungen (Version aus VERSION.json, Update-Check gegen GitHub-Releases, Webapp-Installation); PWA-Icons als echte PNGs (Installation im Release moeglich); Release-Tags v4.4.3/v4.4.4 auf den Webapp-Release-Commit umgezogen",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.5.0a",
+      "epoch": "web-app",
+      "note": "Issue #178: Manuelle Nachtraege uebersteuern persoenliche Tagessperren (kein Durchstreich mehr, Warnung bleibt); gesperrte Personen in Kandidatenliste waehlbar",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.5.1",
+      "epoch": "web-app",
+      "note": "Planungs-Batch: Reparaturmodus (#80), Vertretungsvorschlaege nach allen Regeln (#79), Pausenregel minDaysBetween (#83)",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.6.0",
+      "epoch": "web-app",
+      "note": "Besetzungs-Regeln: minPerShift (#76), maxShift als harte Grenze inkl. Springer/Azubis (#77), unterbelastete Personen bevorzugt (#69)",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.6.1",
+      "epoch": "web-app",
+      "note": "Planungsvorschau (#70): Prognose-Dialog mit Fairness-Score vor der Generierung, Vorschau-Button im Dashboard",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.6.2",
+      "epoch": "web-app",
+      "note": "Hotfix: Late-Binding fuer openExport/openPanicModal – Load-Crash beendet, Einstellungs-Tab fuellt wieder",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.7.0",
+      "epoch": "web-app",
+      "note": "Personen-Batch: Status aktiv/pausiert/ausgetreten (#93), Ein-/Austrittsdatum (#94), automatische inaktiv-Erkennung (#101), Status-Verlauf im Profil (#88)",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.7.1",
+      "epoch": "web-app",
+      "note": "Ferien/Feiertage (#102): Zeitraeume pflegbar (Karte Sperrtage), setzen Tage automatisch auf Schulfrei, Solver plant 0 Dienste; Export in .saniteam",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.7.2",
+      "epoch": "web-app",
+      "note": "Klausurenkalender im Tages-Detail (#103), Veranstaltungs-/Sonder-Tage-Uebersicht (#104)",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.8.0",
+      "epoch": "web-app",
+      "note": "Berichte/Export: CSV-Export (#146), automatischer Monatsbericht mit Kennzahlen (#139), druckoptimierte Ansicht (#148)",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.9.0",
+      "epoch": "web-app",
+      "note": "Stundenplan-Setter (#179) inkl. Sport-Slots (#183): stundengenaue Verfuegbarkeit, Solver/Notfall beachten frei/sport; Regelwerk 2.0 (#180): AUSB-Ziel priorisiert, Wochenabstand availability-abhaengig brechbar",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.9.1",
+      "epoch": "web-app",
+      "note": "Klassen-Stundenplan (#184): Sport/Frei fuer ganze Klasse; Wochenabstand Fr-Ueber-Wochenende-OK (#180); Wochenansicht mit Stundenraster (#185); Doppelbelegung Opt-in (#180 Stufe 2)",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.9.2",
+      "epoch": "web-app",
+      "note": "Storage 2.0 Phase 1+2 (#181): js/store.js mit IndexedDB-Spiegelung + AES-256-GCM-Verschluesselung sensibler Daten (Passphrase/PBKDF2), Datenschutz-Karte in Einstellungen, 3 Store-Tests",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.10.0",
+      "epoch": "web-app",
+      "note": "Storage 2.0 Phase 3 (#181): Passkey/Biometrie-Entsperrung via WebAuthn-PRF (Face ID/Fingerprint/Windows Hello); Android-Altlasten entfernt, README modernisiert",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.11.0",
+      "epoch": "web-app",
+      "note": "DB-Integration (#181): Daten & Backup auf IndexedDB umgestellt (Konvertieren/Pruefen), JSON nur noch Backup-Format; Handy-Build-Skript (tools/build-mobile.cjs), PWA-Update-Fix (sw-Cache versioniert, store.js gecacht)",
+      "since": "2026-12"
+    }
+  ]
+}
+
+

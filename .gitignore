@@ -1,4 +1,4 @@
-*.iml
+﻿*.iml
 .gradle
 /local.properties
 /.idea/caches
@@ -39,3 +39,26 @@ b*.txt
 *.log
 .idea/*
 !.idea/codeStyles
+
+# Android/Gradle Build-Ausgaben
+/app/build/
+/build/
+.gradle/
+
+# QA-Artefakte (lokale Screenshots/Logs)
+qa-*.mjs
+qa-*.png
+qa/__dist.png
+qa/last-run.txt
+# Lokale Issue-Dumps / Notizen aus dem QA-Ordner
+qa/*.json
+qa/issues.txt
+
+# Node-Abhaengigkeiten (nur lokal)
+node_modules/
+/qa/*.ps1
+
+# Standalone-Build-Artefakte (werden bei Release / ueber tools/build-standalone.cjs erzeugt)
+dist/
+# Lokale Temp-Skripte.tmp/
+tools/.gh-token

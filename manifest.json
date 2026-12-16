@@ -1,0 +1,37 @@
+{
+  "name": "SaniAlarm Schichtplaner",
+  "short_name": "SaniAlarm",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#151515",
+  "theme_color": "#151515",
+  "version": "4.11.0",
+  "id": "sani-alarm-planer",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='110' fill='%23272727'/%3E%3Cpath d='M256 80C200 168 144 208 144 280a112 112 0 0 0 224 0c0-72-56-112-112-200z' fill='%23FFFFFF'/%3E%3Cpath d='M256 176c-24 40-48 56-48 96a48 48 0 0 0 96 0c0-40-24-56-48-96z' fill='%23DC3545'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
