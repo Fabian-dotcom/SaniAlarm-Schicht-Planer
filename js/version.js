@@ -15,7 +15,7 @@
   const APP_VERSION = {
     app: "SaniAlarm",
     version: "4.9.0",
-    build: "2026.12.14",
+    build: "2026.12.16",
     schemaVersion: 2,
     channel: "desktop-webapp",
     epoch: "web-app",
