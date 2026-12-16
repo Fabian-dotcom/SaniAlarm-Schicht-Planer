@@ -427,6 +427,7 @@ const SLOT_KINDS = {
 const WD_KEYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 
 function timetableEditorHtml(x, mdraft) {
+  const isOberstufe = /^q/.test(String(x.cls || '').toLowerCase());
   const tt = timetableFor(x.id, TODAY) || { slots: {} };
   mdraft.ttSlots = mdraft.ttSlots || JSON.parse(JSON.stringify(tt.slots || {}));
   mdraft.ttMeta = mdraft.ttMeta || JSON.parse(JSON.stringify(tt.meta || {}));
@@ -443,9 +444,10 @@ function timetableEditorHtml(x, mdraft) {
     }).join('');
     return `<div class="tt-row"><span class="tt-day">${WD_KEYS[day]}</span>${row}</div>`;
   }).join('');
+  const oberstufeNote = isOberstufe ? `<div class="alert info" style="margin:8px 0 0"><i data-lucide="info"></i><span>Oberstufe: dein Stundenplan ist individuell – Klassen-Sync gibt es hier nicht.</span></div>` : '';
   const legend = Object.values(SLOT_KINDS).map(k => `<span style="color:${k.color}"><i data-lucide="${k.icon}" style="width:12px;height:12px;vertical-align:-2px"></i> ${k.label}</span>`).join(' · ');
-  return `<div class="sub-h" style="margin-top:18px">Stundenplan <small>Abweichungen vom vollen Tag (#179)</small></div>
-    <p class="muted-s" style="margin:4px 0 6px">Klicke auf eine Zelle, um den Status zu wechseln. <b>Sport</b> = nicht alarmierbar (Spinde/Halle) – an diesen Stunden wird nicht eingeteilt (#183).</p>
+  return `<div class="sub-h" style="margin-top:18px">Stundenplan <small>Abweichungen vom vollen Tag</small></div>${oberstufeNote}
+    <p class="muted-s" style="margin:4px 0 6px">Klicke auf eine Zelle, um den Status zu wechseln. <b>Sport</b> = nicht alarmierbar (Spinde/Halle) – an diesen Stunden wird nicht eingeteilt.</p>
     <div class="tt-grid">${cells}</div>
     <div class="muted-s" style="margin-top:4px;font-size:.85em">${legend}</div>
     <div class="form-row" style="margin-top:8px;gap:8px">
@@ -482,8 +484,9 @@ function openMemberRedraw() { if (modalRefresh) modalRefresh(); }
 /* ---------- Issue #184: Klassen-Stundenplan (Slots für die ganze Klasse) ---------- */
 let classTT = null; // { cls, stufe, slots, meta, validFrom }
 function openClassTimetable() {
-  const clss = [...new Set(members.map(x => x.cls))].sort();
-  if (!clss.length) { toast('Noch keine Mitglieder angelegt', true); return; }
+  // Issue #187: Q1–Q4 haben individuelle Stundenpläne – kein Klassen-Sync
+  const clss = [...new Set(members.map(x => x.cls))].filter(c => !/^q/.test(String(c).toLowerCase())).sort();
+  if (!clss.length) { toast('Keine Klassen der Unter-/Mittelstufe – in der Oberstufe pflegt jeder seinen Plan selbst', true); return; }
   classTT = { cls: clss[0], slots: {}, meta: {}, validFrom: iso(TODAY) };
   const draw = () => {
     const hours = (settings.schoolDay && settings.schoolDay.length ? settings.schoolDay : [{ h: 1 }, { h: 2 }, { h: 3 }, { h: 4 }, { h: 5 }, { h: 6 }, { h: 7 }]).map(h => h.h);

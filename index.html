@@ -41,9 +41,12 @@
         <div class="head-actions">
           <button class="btn ghost icon-only" id="undoBtn" disabled title="Nichts rückgängig zu machen" aria-label="Letzte Änderung rückgängig machen"><i data-lucide="undo-2"></i><span class="undo-count" id="undoCount" hidden></span></button>
           <button class="btn danger" id="panicBtn" title="Sofortige Prüfung auf spontane Krankmeldungen und AUSB-Ausfall"><i data-lucide="siren"></i><span>Morgen-Notfall</span></button>
-          <button class="btn ghost" id="blockBtn"><i data-lucide="calendar-x"></i>Sperrtag</button>
-          <button class="btn ghost" id="forecastBtn" title="Prognose anzeigen, bevor der Plan neu berechnet wird"><i data-lucide="telescope"></i>Vorschau</button>
-          <button class="btn ghost" id="exportBtn"><i data-lucide="share-2"></i>Teilen</button>
+          <button class="btn ghost more-btn" id="moreBtn" aria-expanded="false" title="Weitere Aktionen (Vorschau, Sperrtag, Teilen)"><i data-lucide="ellipsis"></i><span>Mehr</span></button>
+          <div class="more-menu" id="moreMenu" hidden>
+            <button class="btn ghost" id="blockBtn"><i data-lucide="calendar-x"></i>Sperrtag</button>
+            <button class="btn ghost" id="forecastBtn" title="Prognose anzeigen, bevor der Plan neu berechnet wird"><i data-lucide="telescope"></i>Vorschau</button>
+            <button class="btn ghost" id="exportBtn"><i data-lucide="share-2"></i>Teilen</button>
+          </div>
           <button class="btn primary" id="generate"><i data-lucide="sparkles"></i><span>Plan generieren</span></button>
         </div>
       </header>

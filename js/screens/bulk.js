@@ -560,8 +560,20 @@ $('#generateMode').onchange = () => {
       : 'Nur noch unbelegte Schultage im Zeitraum werden geplant.';
 };
 // Late-bound (Bugfix: openExport ist in export.js definiert, das nach bulk.js gelaedt wird)
-$('#blockBtn').onclick = () => openBlockModal({ date: isSchool(selected) ? iso(selected) : undefined });
-$('#exportBtn').onclick = () => window.openExport();
+// Mobile Entzerrung (#188): Overflow-Menue fuer sekundaere Dashboard-Aktionen
+$('#moreBtn')?.addEventListener('click', () => {
+  const m = $('#moreMenu');
+  const open = m.hidden;
+  m.hidden = !open;
+  $('#moreBtn').setAttribute('aria-expanded', open);
+});
+document.addEventListener('click', e => {
+  const menu = $('#moreMenu');
+  if (!menu || menu.hidden) return;
+  if (!e.target.closest('#moreMenu') && !e.target.closest('#moreBtn')) { menu.hidden = true; $('#moreBtn').setAttribute('aria-expanded', 'false'); }
+});
+$('#blockBtn').onclick = () => { $('#moreMenu').hidden = true; openBlockModal({ date: isSchool(selected) ? iso(selected) : undefined }); };
+$('#exportBtn').onclick = () => { $('#moreMenu').hidden = true; window.openExport(); };
 
 
 /* ---------- Planungsvorschau (#70): Prognose vor der Generierung ---------- */

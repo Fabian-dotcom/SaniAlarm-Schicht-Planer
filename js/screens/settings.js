@@ -106,25 +106,30 @@ function renderSettings() {
   $('#updCheck').onclick = () => checkForUpdate();
   wireDownloadButtons(null); // Assets laden + Buttons verdrahten (Fallback: Release-Seite)
   setupPwaInstall();
-  $('#rulesCard').innerHTML = `<div class="card-head"><h2>Regeln für den Plan-Generator</h2></div>
+  const mobile = window.matchMedia && window.matchMedia('(max-width:720px)').matches;
+  const sec = (title, open, body) => `<details class="set-sec" ${open || !mobile ? 'open' : ''}><summary>${title}</summary><div class="set-sec-body">${body}</div></details>`;
+  $('#rulesCard').innerHTML = `<div class="card-head"><h2>Planung</h2></div>
+    ${sec('Besetzungs-Regeln', false, `
     <div class="set-row"><span>Sanis pro Dienst<small>Fehlende Plätze füllen Springer</small></span><div class="stepper"><button data-step="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="perShift">${settings.perShift}</b><button data-step="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
     <div class="set-row"><span>Max. Personen pro Schicht<small>Hartes Limit inkl. Springer &amp; Auszubildende (empfohlen 3–4)</small></span><div class="stepper"><button data-maxstep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="maxShift">${settings.maxShift || 4}</b><button data-maxstep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
-    <div class="set-row"><span>Min. Personen pro Dienst<small>Harte Untergrenze – darunter gilt der Tag als unterbesetzt (#76)</small></span><div class="stepper"><button data-minstep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="minPerShift">${settings.minPerShift || 1}</b><button data-minstep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
-    <div class="set-row"><span>AUSB-Ziel pro Dienst<small>Angestrebte Zahl ausgebildeter Personen (#180, Standard 2). Weniger ist möglich, kostet aber deutlich.</small></span><div class="stepper"><button data-ausbstep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="targetAusb">${settings.targetAusb || 2}</b><button data-ausbstep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
-    <div class="set-row"><span>Wochenabstand (Tage)<small>Zwischen Diensten derselben Person (#180, Standard 6 = Wochenende frei). Wird bei Knappheit bevorzugt gebrochen – nie zulasten der AUSB-Zahl.</small></span><div class="stepper"><button data-reststep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="minRestDays">${settings.minRestDays ?? 6}</b><button data-reststep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
+    <div class="set-row"><span>Min. Personen pro Dienst<small>Harte Untergrenze – darunter gilt der Tag als unterbesetzt</small></span><div class="stepper"><button data-minstep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="minPerShift">${settings.minPerShift || 1}</b><button data-minstep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
+    <div class="set-row lockrow"><span>Sperrtage, Verfügbarkeit &amp; AUSB-Pflicht<small>Immer hart – werden nie gelockert</small></span><i data-lucide="lock"></i></div>`)}
+    ${sec('Qualität & Abstände', false, `
+    <div class="set-row"><span>AUSB-Ziel pro Dienst<small>Angestrebte Zahl ausgebildeter Personen (Standard 2). Weniger ist möglich, kostet aber deutlich.</small></span><div class="stepper"><button data-ausbstep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="targetAusb">${settings.targetAusb || 2}</b><button data-ausbstep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
+    <div class="set-row"><span>Wochenabstand (Tage)<small>Zwischen Diensten derselben Person (Standard 6 = Wochenende frei). Wird bei Knappheit bevorzugt gebrochen – nie zulasten der AUSB-Zahl.</small></span><div class="stepper"><button data-reststep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="minRestDays">${settings.minRestDays ?? 6}</b><button data-reststep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
     <div class="set-row"><span>Trainees pro erfahrenem Team<small>Azubis, die zur Ausbildung zugeteilt werden (0–2)</small></span><div class="stepper"><button data-trainstep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="traineesPerShift">${settings.traineesPerShift ?? 2}</b><button data-trainstep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
-    <div class="set-row"><span>Mindestpause zwischen Diensten<small>Mindestens so viele Schultage Abstand pro Team (0 = aus, weiche Regel)</small></span><div class="stepper"><button data-pausestep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="minDaysBetween">${settings.minDaysBetween ?? 0}</b><button data-pausestep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>
-    <div class="set-row lockrow"><span>Sperrtage, Verfügbarkeit &amp; AUSB-Pflicht<small>Immer hart – werden nie gelockert</small></span><i data-lucide="lock"></i></div>
-    ${settingsRow('fair', 'Fairness-Ausgleich', 'Wenig belastete Teams zuerst')}
-    ${settingsRow('weekday', 'Kein Wochentag doppelt', 'Pro Team und Monat (lockerbar)')}
-    ${settingsRow('friMon', 'Kein Fr–Mo-Doppeldienst', 'Keine Back-to-Back-Dienste übers Wochenende (lockerbar)')}
-    ${settingsRow('notify', 'Push bei Alarm', 'Benachrichtigung an eingeteilte Sanis')}
+    <div class="set-row"><span>Mindestpause zwischen Diensten<small>Mindestens so viele Schultage Abstand pro Team (0 = aus, weiche Regel)</small></span><div class="stepper"><button data-pausestep="-1" aria-label="Weniger"><i data-lucide="minus"></i></button><b id="minDaysBetween">${settings.minDaysBetween ?? 0}</b><button data-pausestep="1" aria-label="Mehr"><i data-lucide="plus"></i></button></div></div>`)}
+    ${sec('Weiche Regeln', false, settingsRow('fair', 'Fairness-Ausgleich', 'Wenig belastete Teams zuerst') + settingsRow('weekday', 'Kein Wochentag doppelt', 'Pro Team und Monat (lockerbar)') + settingsRow('friMon', 'Kein Fr–Mo-Doppeldienst', 'Keine Back-to-Back-Dienste übers Wochenende (lockerbar)') + settingsRow('notify', 'Push bei Alarm', 'Benachrichtigung an eingeteilte Sanis'))}
+    ${sec('Mein Profil', false, `
     <div class="set-row"><span>Ich bin<small>Für „Mein nächster Dienst“</small></span><div class="select"><label class="sr-only" for="meSel">Ich bin</label><select id="meSel"><option value="">–</option>${members.map(x => `<option value="${x.id}" ${x.id === settings.me ? 'selected' : ''}>${esc(fullName(x))}</option>`).join('')}</select><i data-lucide="chevron-down"></i></div></div>
-    <div class="set-row"><span>AG-Treffen ist am<small>Für die Anwesenheits-Checkliste auf dem Dashboard</small></span><div class="select"><label class="sr-only" for="agDaySel">AG-Tag</label><select id="agDaySel">${[['','kein fester Tag'],['1','Montag'],['2','Dienstag'],['3','Mittwoch'],['4','Donnerstag'],['5','Freitag']].map(([v, l]) => `<option value="${v}" ${String(settings.agWeekday ?? 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><i data-lucide="chevron-down"></i></div></div>
-    <div class="algo"><b>So plant der Algorithmus:</b> Backtracking mit Branch-and-Bound. Pro Tag werden alle gültigen Teams (+Springer) geprüft; Sperrtage, Verfügbarkeit und AUSB-Pflicht schließen Optionen hart aus. Max. 1 Dienst pro Woche, kein doppelter Wochentag und kein Fr→Mo-Dienst sind weiche Regeln: Ist der Plan zu eng, werden sie mit Strafkosten gelockert und der Tag erhält ein <b>REG</b>-, <b>SPR</b>- oder <b>x/y</b>-Badge. Kann ein Tag gar nicht besetzt werden, erscheint er als Konflikt.</div>
-    <div class="algo" style="margin-top:10px"><b>Ausbildungs-Rollen:</b> Ausgebildete ohne Team springen als <b>AUSB-Springer</b> zwischen Teams. Auszubildende (<b>Trainees</b>) werden mit niedrigen Kosten bevorzugt an erfahrene Teams mitgesetzt (Mentoring) – bis zu max. ${settings.maxShift || 4} Personen pro Schicht. Manuell nachgetragene zukünftige Schichten (Schicht nachtragen) bleiben beim Neu-Generieren erhalten.</div>
-    <div class="algo" id="privCard" style="margin-top:10px">
-      <div><b>Datenschutz &amp; Verschlüsselung (#181)</b> <small class="muted-s">Phase 1: IndexedDB-Spiegelung · Phase 2: AES-256-GCM</small></div>
+    <div class="set-row"><span>AG-Treffen ist am<small>Für die Anwesenheits-Checkliste auf dem Dashboard</small></span><div class="select"><label class="sr-only" for="agDaySel">AG-Tag</label><select id="agDaySel">${[['','kein fester Tag'],['1','Montag'],['2','Dienstag'],['3','Mittwoch'],['4','Donnerstag'],['5','Freitag']].map(([v, l]) => `<option value="${v}" ${String(settings.agWeekday ?? 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><i data-lucide="chevron-down"></i></div></div>`)}
+    <details class="set-sec"><summary>So plant der Algorithmus</summary><div class="set-sec-body">
+    <div class="algo">Backtracking mit Branch-and-Bound. Pro Tag werden alle gültigen Teams (+Springer) geprüft; Sperrtage, Verfügbarkeit und AUSB-Pflicht schließen Optionen hart aus. Max. 1 Dienst pro Woche, kein doppelter Wochentag und kein Fr→Mo-Dienst sind weiche Regeln: Ist der Plan zu eng, werden sie mit Strafkosten gelockert und der Tag erhält ein <b>REG</b>-, <b>SPR</b>- oder <b>x/y</b>-Badge.</div>
+    <div class="algo" style="margin-top:10px"><b>Ausbildungs-Rollen:</b> Ausgebildete ohne Team springen als <b>AUSB-Springer</b> zwischen Teams. Auszubildende (<b>Trainees</b>) werden mit niedrigen Kosten bevorzugt an erfahrene Teams mitgesetzt (Mentoring). Manuell nachgetragene zukünftige Schichten bleiben beim Neu-Generieren erhalten.</div>
+    </div></details>
+    ${sec('Datenschutz & Verschlüsselung', true, `
+    <div class="algo" id="privCard" style="margin-top:4px">
+      <div><b>Datenschutz &amp; Verschlüsselung</b> <small class="muted-s">Datenbank &amp; Verschlüsselung</small></div>
       <div class="set-row"><span>Speicher-Backend<small id="storeInfo">Ermittele …</small></span><span class="status-pill ok" id="storePill">Store</span></div>
       <div class="set-row"><span>Verschlüsselung sensible Daten<small>Kontakte, Krankmeldungen, Stundenpläne (AES-256-GCM)</small></span><b id="storeEnc">aus</b></div>
       <div class="form-row" style="margin-top:8px;gap:8px">
@@ -136,9 +141,10 @@ function renderSettings() {
         <button class="btn ghost small" id="passkeySetup" ${window.SaniStore?.hasPasskey?.() ? 'hidden' : ''}><i data-lucide="fingerprint"></i>Passkey einrichten (Fingerabdruck/Gesicht/Windows Hello)</button>
         <button class="btn ghost small" id="passkeyUnlock" ${window.SaniStore?.hasPasskey?.() ? '' : 'hidden'}><i data-lucide="fingerprint"></i>Mit Passkey entsperren</button>
       </div>
-      <p class="muted-s" style="margin-top:6px">Nach der Aktivierung werden sensible Daten verschlüsselt gespeichert. Ohne Passphrase sind sie nicht lesbar – vergiss sie nicht! Passkey: gerätegebundene Entsperrung per Biometrie (#181 Phase 3). Beim Passkey-Reset die Passphrase behalten, sonst sind die Daten weg.</p>
-    </div>
-    <div class="algo" style="margin-top:10px"><b>Schulstruktur:</b> Zeiten der Schulstunden anpassen (gilt für Zeitraster & Stundenplan).</div>
+      <p class="muted-s" style="margin-top:6px">Nach der Aktivierung werden sensible Daten verschlüsselt gespeichert. Ohne Passphrase sind sie nicht lesbar – vergiss sie nicht! Passkey: gerätegebundene Entsperrung per Biometrie. Beim Passkey-Reset die Passphrase behalten, sonst sind die Daten weg.</p>
+    </div>`)}
+    ${sec('Schulstruktur', false, `
+    <div class="algo" style="margin-top:4px">Zeiten der Schulstunden anpassen (gilt für Zeitraster & Stundenplan).</div>
     <div class="algo" id="schoolTimesEditor" style="margin-top:6px">
       <div><b>Normaler Schultag</b></div>
       ${(settings.schoolDay || []).map((h, i) => `<div class="set-row"><span>${h.h}. Stunde</span><span style="display:flex;gap:6px;align-items:center"><input class="inp" type="time" data-sd="schoolDay" data-idx="${i}" data-field="von" value="${h.von}" style="max-width:110px"> – <input class="inp" type="time" data-sd="schoolDay" data-idx="${i}" data-field="bis" value="${h.bis}" style="max-width:110px"></span></div>`).join('')}
@@ -158,7 +164,8 @@ function renderSettings() {
       </div>
       <div class="set-row" style="padding-top:10px"><span>Vorschau<small>So erscheint der Raum jetzt</small></span><b id="roomPreviewLabel">${esc(saniRoomLabel())}</b></div>
       <div class="form-row"><button class="btn ghost small" id="roomReset"><i data-lucide="rotate-ccw"></i>Standard (B014)</button><button class="btn primary small" id="roomSave"><i data-lucide="save"></i>Raum speichern</button></div>
-    </div>`;
+    </div>`)}
+    `;
   $('#dataCard').innerHTML = `<div class="card-head"><h2>Daten &amp; Backup (.sani)</h2></div>
     <div class="set-row"><span>Lokale Datenbank<small id="dbInfo">${dbInfo()}</small></span><span class="status-pill ok" id="storeMode">DB: ${window.SaniStore ? (window.SaniStore.cryptoEnabled ? 'verschlüsselt' : 'aktiv') : 'JSON'}</span></div>
     <div class="form-row" style="margin-top:8px;gap:8px">
@@ -306,19 +313,23 @@ function renderSettings() {
         toast(res.reason === 'wrong-passphrase' ? 'Falsche Passphrase' : 'WebCrypto nicht verfügbar', true);
       }
     };
-    // Issue #181 Phase 3: Passkey/Biometrie
+    // Passkey/Biometrie
     const pkSetup = $('#passkeySetup'), pkUnlock = $('#passkeyUnlock');
     if (pkSetup) pkSetup.onclick = async () => {
       const res = await window.SaniStore.setupPasskey('SaniAlarm');
       if (res.ok) {
         pkSetup.hidden = true; pkUnlock.hidden = false;
-        const pill = $('#storeEnc'); if (pill) pill.textContent = 'aktiv (Passkey)';
-        toast('Passkey eingerichtet – Entsperrung jetzt per Biometrie möglich');
-        save();
-      } else if (res.reason === 'no-webauthn' || res.reason === 'no-prf-support') {
-        toast('Passkey/PRF wird von diesem Gerät nicht unterstützt – nutze die Passphrase', true);
-      } else if (res.reason !== 'abgebrochen') {
-        toast('Passkey-Fehler: ' + res.reason, true);
+        const pill = $('#storeEnc'); if (pill) pill.textContent = 'Passkey eingerichtet';
+        toast('Passkey eingerichtet – jetzt mit Fingerabdruck/Gesicht entsperren');
+        setTimeout(() => pkUnlock.click(), 400); // direkt entkoppeln, um Key abzuleiten
+      } else {
+        const msgs = {
+          'no-webauthn': 'Dieser Browser unterstützt keine Passkeys – bitte Passphrase nutzen',
+          'no-prf-support': 'Dieser Authenticator unterstützt keine schlüsselableitenden Passkeys (PRF) – bitte Passphrase nutzen',
+          'abgebrochen': 'Einrichtung abgebrochen',
+          'not-allowed': 'Einrichtung abgebrochen oder blockiert (auch: nur über HTTPS/localhost möglich)'
+        };
+        toast(msgs[res.reason] || 'Passkey-Fehler: ' + res.reason, true);
       }
     };
     if (pkUnlock) pkUnlock.onclick = async () => {
@@ -327,8 +338,15 @@ function renderSettings() {
         const pill = $('#storeEnc'); if (pill) pill.textContent = 'aktiv (Passkey)';
         toast('Entsperrt – sensible Daten verfügbar');
         save();
-      } else if (res.reason !== 'abgebrochen') {
-        toast(res.reason === 'no-passkey' ? 'Kein Passkey eingerichtet' : 'Entsperrung fehlgeschlagen: ' + res.reason, true);
+      } else {
+        const msgs = {
+          'no-passkey': 'Kein Passkey eingerichtet',
+          'no-webauthn': 'Dieser Browser unterstützt keine Passkeys',
+          'no-prf-support': 'Passkey ohne Schlüsselableitung (PRF) – bitte Passphrase nutzen',
+          'abgebrochen': 'Entsperrung abgebrochen',
+          'not-allowed': 'Abgebrochen oder blockiert (Passkeys brauchen HTTPS oder localhost)'
+        };
+        toast(msgs[res.reason] || 'Entsperrung fehlgeschlagen: ' + res.reason, true);
       }
     };
   }

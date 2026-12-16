@@ -53,7 +53,10 @@
   async function b64urlToBuf(s) { return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); }
   function bufToB64url(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
-  /** Passkey registrieren (Face ID / Fingerabdruck / Windows Hello / PIN). */
+  /** Passkey registrieren (Face ID / Fingerabdruck / Windows Hello / PIN).
+   *  Wichtig: Beim Create liefern manche Authenticators die PRF-Ergebnisse noch
+   *  nicht (nur enabled:true). Der AES-Key wird deshalb beim ersten Unlock (get)
+   *  abgeleitet – die Registrierung merkt sich nur die Credential-ID. */
   async function registerPasskey(userName) {
     if (!root.PublicKeyCredential) return { ok: false, reason: 'no-webauthn' };
     const userId = crypto.getRandomValues(new Uint8Array(16));
@@ -62,21 +65,19 @@
       const cred = await navigator.credentials.create({
         publicKey: {
           challenge,
-          rp: { name: RP_NAME },
+          rp: { name: RP_NAME, id: location.hostname },
           user: { id: userId, name: userName, displayName: userName },
           pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-          authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'required' },
+          authenticatorSelection: { userVerification: 'required', residentKey: 'required' },
           extensions: { prf: {} },
         },
       });
       const ext = cred.getClientExtensionResults()?.prf;
-      if (!ext?.results?.first) return { ok: false, reason: 'no-prf-support' };
-      // PRF-Ergebnis (32 Bytes) als KEK-Material nutzen
-      const prfOut = new Uint8Array(ext.results.first);
-      const key = await crypto.subtle.importKey('raw', prfOut, 'AES-GCM', false, ['encrypt', 'decrypt']);
-      return { ok: true, credentialId: bufToB64url(cred.rawId), key };
+      // enabled:true reicht – die Ergebnisse liefert der erste get()-Aufruf
+      if (ext && ext.enabled === false) return { ok: false, reason: 'no-prf-support' };
+      return { ok: true, credentialId: bufToB64url(cred.rawId) };
     } catch (e) {
-      return { ok: false, reason: e.name === 'NotAllowedError' ? 'abgebrochen' : e.message };
+      return { ok: false, reason: e.name === 'NotAllowedError' ? 'abgebrochen' : (e.message || 'create-fehler') };
     }
   }
 
@@ -150,11 +151,12 @@
     SENSITIVE,
     get cryptoEnabled() { return !!cryptoKey; },
 
-    /** Issue #181 Phase 3: Passkey registrieren + sofort als Entsperr-Methode aktivieren. */
+    /** Issue #181 Phase 3: Passkey registrieren.
+     *  Der AES-Key wird beim ersten unlockPasskey() abgeleitet (PRF-Ergebnisse
+     *  liefert der Authenticator erst beim get()-Aufruf zuverlaessig). */
     async setupPasskey(userName) {
       const reg = await registerPasskey(userName || 'SaniAlarm-Nutzer');
       if (!reg.ok) return reg;
-      cryptoKey = reg.key;
       const record = { salt: null, passkey: { credentialId: reg.credentialId } };
       const db = await openDB();
       if (db) await idbSet(db, '__kek', record);
