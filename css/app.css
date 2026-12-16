@@ -516,3 +516,11 @@ button,input,select,textarea,a{touch-action:manipulation}
 .onboard-step>svg{color:var(--muted);flex-shrink:0}
 .onboard-foot{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 @media (max-width:720px){.onboard-foot{flex-direction:column}.onboard-foot .btn{width:100%}.onboard-step{cursor:pointer}}
+
+/* ---------- Stundenplan-Editor (#179/#183) ---------- */
+.tt-grid{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.tt-row{display:flex;gap:4px;align-items:center}
+.tt-day{width:34px;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase}
+.tt-cell{flex:1;min-width:0;padding:5px 2px;border:1.5px solid var(--border,#555);border-radius:7px;background:transparent;font-size:12px;font-weight:600;cursor:pointer;text-align:center;line-height:1.15}
+.tt-cell small{display:block;font-size:9px;font-weight:500;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt-cell:hover{filter:brightness(1.3)}

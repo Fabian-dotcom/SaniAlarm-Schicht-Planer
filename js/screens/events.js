@@ -168,8 +168,10 @@ function replacementRanking(absentIds, day = TODAY) {
     e.team.forEach(id => weekLoad.set(id, (weekLoad.get(id) || 0) + 1));
   });
   const counts = planCounts(day.getFullYear(), day.getMonth());
+  // Issue #183: Sport-Slots im Dienst-Slot = nicht alarmierbar → nicht vorschlagen
+  const slotOut = id => !personAvailableInSlot(id, day);
   const candidates = members.filter(x =>
-    x.available && !bm.has(x.id) && !absentIds.includes(x.id) && !isSickOn(x.id, day) &&
+    x.available && !bm.has(x.id) && !absentIds.includes(x.id) && !isSickOn(x.id, day) && !slotOut(x.id) &&
     (x.springer || x.team == null || !(day && false)));
   // Scoring nach den bekannten Richtlinien: wenig Last, lange her letzter Dienst, AUSB bevorzugt
   const scored = candidates.map(x => {

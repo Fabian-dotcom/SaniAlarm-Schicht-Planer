@@ -1,8 +1,8 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.8.0",
-  "build": "2026.12.14",
+  "version": "4.9.0",
+  "build": "2026.12.16",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
   "ogVersion": "3.0.0",
@@ -113,6 +113,12 @@
       "version": "4.8.0",
       "epoch": "web-app",
       "note": "Berichte/Export: CSV-Export (#146), automatischer Monatsbericht mit Kennzahlen (#139), druckoptimierte Ansicht (#148)",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.9.0",
+      "epoch": "web-app",
+      "note": "Stundenplan-Setter (#179) inkl. Sport-Slots (#183): stundengenaue Verfuegbarkeit, Solver/Notfall beachten frei/sport; Regelwerk 2.0 (#180): AUSB-Ziel priorisiert, Wochenabstand availability-abhaengig brechbar",
       "since": "2026-12"
     }
   ]

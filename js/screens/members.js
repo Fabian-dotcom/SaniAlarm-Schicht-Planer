@@ -85,13 +85,18 @@ function openMember(id) {
   if (mdraft == null) { toast('Person nicht gefunden', true); return; }
   // Stufe/Klasse aus gespeicherter cls ableiten (z. B. "10-2" → Stufe 10, Klasse 2; "q3" → Q3)
   const splitCls = c => {
-    const s = String(c || '').toLowerCase();
+    const s = String(c || '').toLowerCase().trim();
     const q = s.match(/^q([1-4])/);
     if (q) return { stufe: 'Q' + q[1], klasse: '' };
-    const mm = s.match(/^(1[0-3])(?:-(\d))?$/);
+    // Formate: "10-2", "10a"/"10b" (Buchstabe = Klasse), "10", "7-1"
+    let mm = s.match(/^(1[0-3])(?:-(\d))?$/);
     if (mm) return { stufe: mm[1], klasse: mm[2] || '' };
-    const u = s.match(/^(7|8|9)(?:-(\d))?$/);
-    if (u) return { stufe: u[1], klasse: u[2] || '' };
+    mm = s.match(/^(1[0-3])([a-d])(?:.*)?$/);
+    if (mm) return { stufe: mm[1], klasse: '1' }; // "10a" → Stufe 10 (Buchstaben-Klassen ohne Ziffer-Parallelklasse: 1)
+    mm = s.match(/^(7|8|9)(?:-(\d))?$/);
+    if (mm) return { stufe: mm[1], klasse: mm[2] || '' };
+    mm = s.match(/^(7|8|9)([a-d])(?:.*)?$/);
+    if (mm) return { stufe: mm[1], klasse: '1' };
     return { stufe: '', klasse: '' };
   };
   mdraft.stufeKlasse = splitCls(mdraft.cls);
@@ -134,6 +139,7 @@ function openMember(id) {
         <input class="inp" type="date" id="mAusbDatum" style="max-width:170px" value="${mdraft.ausbildungsDatum || ''}"></div>
       <div class="set-row"><span>Kontakt<small>Schüler-E-Mail / Telefon (optional)</small></span>
         <input class="inp" id="mKontakt" style="max-width:220px" value="${esc(mdraft.kontakt || '')}" autocomplete="off"></div>
+      ${x ? timetableEditorHtml(x, mdraft) : ''}
       ${x ? `<div class="sub-h" style="margin-top:18px">Team-Partner <small>${mates.length}/2 · Team = ${teamIds.length} Pers.</small></div>
         ${mates.length ? mates.map(p => `<div class="prow">${av(p)}<div class="t"><span>${esc(fullName(p))} ${p.ausb ? '<span class="badge">AUSB</span>' : ''}</span><small>Klasse ${esc(p.cls)}${p.available ? '' : ' · abwesend'}</small></div>
           <button class="icon-btn del" data-unpartner="${p.id}" aria-label="${esc(p.first)} als Partner entfernen"><i data-lucide="user-minus"></i></button></div>`).join('') : '<p class="muted">Noch kein Team – wird nur als Springer/Einzelperson geplant.</p>'}
@@ -170,6 +176,7 @@ function openMember(id) {
     const mad = $('#mAusbDatum'); if (mad) mad.onchange = e => { mdraft.ausbildungsDatum = e.target.value || null; };
     const mk = $('#mKontakt'); if (mk) mk.oninput = e => { mdraft.kontakt = e.target.value; };
     $('#mKlasse').onchange = e => { mdraft.stufeKlasse.klasse = e.target.value; };
+    bindTimetableEditor(mdraft);
     $$('[data-mset]').forEach(b => b.onclick = () => { const k = b.dataset.mset; mdraft[k] = !mdraft[k]; b.setAttribute('aria-checked', mdraft[k]); });
     $$('#wishPicker [data-wish]').forEach(b => b.onclick = () => {
       const wid = +b.dataset.wish;
@@ -199,6 +206,12 @@ function openMember(id) {
       const qualiVal = $('#mQuali')?.value || mdraft.quali || (mdraft.ausb ? 'ausb' : 'helfer');
       const cleanData = { ...mdraft, first, last: last || '-', cls, quali: qualiVal, ausbildungsStatus: qualiVal, inAusbildung: qualiVal === 'ausbildung', ausb: qualiVal === 'ausb', ausbilderTeams: mdraft.ausbilderTeams || [], ausbilderTeamLabels: mdraft.ausbilderTeamLabels || [], ausbilderTeamPrefs: mdraft.ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!mdraft.ausbilderTeamsSpecified, ausbildungsDatum: qualiVal === 'ausb' ? ($('#mAusbDatum')?.value || mdraft.ausbildungsDatum || null) : null, kontakt: ($('#mKontakt')?.value ?? mdraft.kontakt ?? ''), wishPartners: Array.isArray(mdraft.wishPartners) ? [...mdraft.wishPartners] : [], status: $('#mStatus')?.value || mdraft.status || 'aktiv', joinDate: $('#mJoinDate')?.value || mdraft.joinDate || null, leaveDate: mdraft.status === 'ausgetreten' ? ($('#mLeaveDate')?.value || mdraft.leaveDate || null) : null };
       const saved = upsertMember(cleanData, id);
+      // Issue #179: Stundenplan persistieren (nur wenn Abweichungen existieren)
+      const ttSlots = mdraft.ttSlots || {};
+      const hasSlots = Object.values(ttSlots).some(d => Object.keys(d).length);
+      timetables = (timetables || []).filter(t => !(t.memberId === saved.id && (t.validFrom || '') === (mdraft.ttValidFrom || iso(TODAY))));
+      if (hasSlots) timetables.push({ id: Date.now(), memberId: saved.id, validFrom: mdraft.ttValidFrom || iso(TODAY), validTo: null, slots: ttSlots });
+      save();
       renderAll();
       if (id == null) { toast(`${saved.first} angelegt`); openMember(saved.id); } else { closeModal(); toast('Änderungen gespeichert'); }
     };
@@ -401,3 +414,59 @@ function saveBlock() {
   if (draft.returnTo != null) openMember(draft.returnTo); else closeModal();
   toast(conf ? `Gespeichert · ${conf} Konflikt(e) im Plan` : 'Sperre gespeichert', !!conf);
 }
+
+/* ---------- Issue #179/#183: Stundenplan-Editor pro Person ---------- */
+// Slot-Status: 'frei' (nicht da), 'sport' (Sport – nicht alarmierbar), 'nachVereinbarung'
+const SLOT_KINDS = {
+  anwesend: { label: 'Anwesend', icon: 'user-check', color: 'var(--green)' },
+  frei: { label: 'Frei', icon: 'user-x', color: 'var(--red)' },
+  sport: { label: 'Sport', icon: 'volleyball', color: 'var(--orange)' },
+  nachVereinbarung: { label: 'Nach Vereinbarung', icon: 'handshake', color: 'var(--orange)' },
+};
+const WD_KEYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+function timetableEditorHtml(x, mdraft) {
+  const tt = timetableFor(x.id, TODAY) || { slots: {} };
+  mdraft.ttSlots = mdraft.ttSlots || JSON.parse(JSON.stringify(tt.slots || {}));
+  mdraft.ttValidFrom = mdraft.ttValidFrom || tt.validFrom || iso(TODAY);
+  const hours = (settings.schoolDay && settings.schoolDay.length ? settings.schoolDay : [{ h: 1 }, { h: 2 }, { h: 3 }, { h: 4 }, { h: 5 }, { h: 6 }, { h: 7 }]).map(h => h.h);
+  const cells = [1, 2, 3, 4, 5].map(day => {
+    const daySlots = mdraft.ttSlots[String(day)] || {};
+    const row = hours.map(h => {
+      const v = daySlots[String(h)] || 'anwesend';
+      const k = SLOT_KINDS[v] || SLOT_KINDS.anwesend;
+      return `<button type="button" class="tt-cell" data-tt="${day}:${h}" title="Klicken zum Wechseln: Anwesend → Frei → Sport → Nach Vereinbarung" style="border-color:${k.color};color:${k.color}" aria-label="${WD_KEYS[day]} ${h}. Stunde: ${k.label}">${h}${v !== 'anwesend' ? `<small>${k.label}</small>` : ''}</button>`;
+    }).join('');
+    return `<div class="tt-row"><span class="tt-day">${WD_KEYS[day]}</span>${row}</div>`;
+  }).join('');
+  const legend = Object.values(SLOT_KINDS).map(k => `<span style="color:${k.color}"><i data-lucide="${k.icon}" style="width:12px;height:12px;vertical-align:-2px"></i> ${k.label}</span>`).join(' · ');
+  return `<div class="sub-h" style="margin-top:18px">Stundenplan <small>Abweichungen vom vollen Tag (#179)</small></div>
+    <p class="muted-s" style="margin:4px 0 6px">Klicke auf eine Zelle, um den Status zu wechseln. <b>Sport</b> = nicht alarmierbar (Spinde/Halle) – an diesen Stunden wird nicht eingeteilt (#183).</p>
+    <div class="tt-grid">${cells}</div>
+    <div class="muted-s" style="margin-top:4px;font-size:.85em">${legend}</div>
+    <div class="form-row" style="margin-top:8px;gap:8px">
+      <label>Gültig ab<input class="inp" type="date" id="ttValidFrom" value="${mdraft.ttValidFrom}" style="max-width:150px"></label>
+      <button class="btn ghost small" id="ttClear" style="margin-left:auto"><i data-lucide="rotate-ccw"></i>Alle zurücksetzen</button>
+    </div>`;
+}
+
+function bindTimetableEditor(mdraft) {
+  $$('[data-tt]').forEach(b => b.onclick = () => {
+    const [day, hour] = b.dataset.tt.split(':');
+    const cycle = ['anwesend', 'frei', 'sport', 'nachVereinbarung'];
+    const daySlots = mdraft.ttSlots[day] || (mdraft.ttSlots[day] = {});
+    const cur = daySlots[hour] || 'anwesend';
+    const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+    if (next === 'anwesend') delete daySlots[hour]; else daySlots[hour] = next;
+    // Zelle neu zeichnen
+    const k = SLOT_KINDS[next];
+    b.style.borderColor = k.color; b.style.color = k.color;
+    b.innerHTML = hour + (next !== 'anwesend' ? `<small>${k.label}</small>` : '');
+    b.setAttribute('aria-label', `${WD_KEYS[+day]} ${hour}. Stunde: ${k.label}`);
+    icons();
+  });
+  const clr = $('#ttClear'); if (clr) clr.onclick = () => { mdraft.ttSlots = {}; openMemberRedraw(); };
+  const vf = $('#ttValidFrom'); if (vf) vf.onchange = () => { mdraft.ttValidFrom = vf.value || iso(TODAY); };
+}
+// Neu zeichnen des offenen Mitglieds-Modals (nach Reset etc.)
+function openMemberRedraw() { if (modalRefresh) modalRefresh(); }

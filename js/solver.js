@@ -37,14 +37,27 @@
     || (m.ausb && m.quali !== 'helfer'));
   // Issue #93: pausiert/ausgetreten = nicht disponibel (auch wenn available zufällig true ist)
   const deployable = m => !!m && m.status !== 'pausiert' && m.status !== 'ausgetreten' && m.available !== false;
+  // Issue #179/#183: Stundenplan-Abgleich (timetables kommen als o.timetables herein);
+  // shiftHour wird in solveMonth gesetzt (TT + TT_HOUR). Ohne Stundenpläne: immer verfügbar.
+  let TT = null, TT_HOUR = 3;
+  const personAvailableInSlotById = (id, d) => {
+    if (!TT || !TT.size) return true;
+    const t = TT.get(id); if (!t || !t.slots) return true;
+    const k = iso(d);
+    if ((t.validFrom || '0000-01-01') > k || k > (t.validTo || '9999-12-31')) return true;
+    const day = t.slots[String(d.getDay())] || {};
+    const slot = day[String(TT_HOUR)];
+    return slot !== 'frei' && slot !== 'sport';
+  };
 
   /* Strafkosten: Sperrtage haben keine Kosten, weil sie gar nicht erst in der Domäne vorkommen */
-  const PEN = { wd: 20, week: 60, weekHard: 400, fm: 80, sprWeek: 30, sprOnly: 40, missing: 150, none: 1000, extra: 2, overMax: 500 };
+  const PEN = { wd: 20, week: 60, weekHard: 400, fm: 80, sprWeek: 30, sprOnly: 40, missing: 150, none: 1000, extra: 2, overMax: 500, rest: 45, ausbBelowTarget: 120, ausbBelowMin: 900 };
   const LABEL = {
     wd: 'Wochentag-Regel gelockert',
     week: 'Wochen-Limit gelockert',
     fm: 'Fr–Mo-Regel gelockert',
     pause: 'Pausenregel gelockert (Dienste zu dicht beieinander)',
+    rest: 'Wochenabstand verkürzt',
     sprWeek: 'Springer mehrfach in der Woche',
     sprOnly: 'ohne festes Team (nur Springer)'
   };
@@ -53,6 +66,8 @@
     wd: 'Das Team hatte diesen Wochentag bereits in diesem Monat. Die Wochentag-Regel wurde gelockert, weil sonst keine bessere gültige Besetzung gefunden wurde.',
     fm: 'Das Team ist bereits am Freitag oder am folgenden Montag eingeteilt. Die Fr–Mo-Pause wurde gelockert, damit dieser Dienst besetzt werden kann.',
     pause: 'Das Team hatte innerhalb der eingestellten Mindestpausen-Zeit bereits einen Dienst. Die Pausenregel wurde gelockert, weil sonst keine gültige Besetzung gefunden wurde.',
+    rest: 'Diese Person/Team hatte kürzlich erst einen Dienst – der gewünschte Wochenabstand (6–7 Tage) wurde verkürzt, weil sonst die AUSB-Absicherung oder Mindestbesetzung an diesem Tag nicht gewährleistet war (Priorisierung nach Regelwerk 2.0).',
+    ausbTarget: 'Weniger ausgebildete Personen als angestrebt (Ziel 2): Die AUSB-Zahl konnte an diesem Tag nicht vollständig erreicht werden, ohne andere harte Regeln (Sperrtage, Stundenplan) zu brechen.',
     sprWeek: 'Mindestens ein Springer wurde diese Kalenderwoche schon eingesetzt und wird hier erneut als Ergänzung gebraucht.',
     sprOnly: 'Es gab kein einsetzbares festes Team mit anwesender ausgebildeter Person. Deshalb wurde auf ein reines Springer-Team zurückgegriffen.',
     sprOnlyDisabled: 'Ein reines Springer-Team wäre nötig gewesen, aber der dafür benötigte ausgebildete Springer ist nicht verfügbar.',
@@ -154,6 +169,9 @@
     const defaultPer = Math.max(1, settings.perShift | 0);
     const budget = o.budget || 20000, timeMs = o.timeMs || 1200;
     const byId = new Map(members.map(m => [m.id, m]));
+    // Issue #179: Stundenpläne als schnelle Map
+    TT = new Map((o.timetables || []).map(t => [t.memberId, t]));
+    TT_HOUR = (settings && settings.shiftHour) || 3;
     const teams = buildTeams(members);
     const todayK = iso(today);
     const fromK = o.from || `${year}-${pad(month + 1)}-01`;
@@ -198,7 +216,19 @@
       const isOut = id => day.blocked.has(id) || day.sick.has(id);
       day.cands = teams.map(t => ({
         t, usable: t.ids.filter(id => { const m = byId.get(id); return m.available && !isOut(id) && deployable(m); })
-      })).filter(c => c.usable.length && c.usable.some(id => byId.get(id).ausb)).map(c => {
+      }))
+      // Issue #180 Stufe 1: minAusb ist hart – Teams ohne ausreichend AUSB kommen
+      // gar nicht erst in die Domäne (Standard minAusb = 1).
+      .filter(c => {
+        const minAusb = settings.minAusb || 1;
+        return c.usable.filter(id => byId.get(id).ausb).length >= minAusb;
+      })
+      // Stundenplan (#179/#183): Personen mit 'frei'/'sport' im Dienst-Slot sind raus
+      .map(c => {
+        c.usable = c.usable.filter(id => personAvailableInSlotById(id, day.d));
+        return c;
+      })
+      .filter(c => c.usable.length && c.usable.some(id => byId.get(id).ausb)).map(c => {
         if (c.usable.length > day.per) {            // Team größer als Soll-Besetzung: AUSB + wenig belastete zuerst
           c.usable = [...c.usable].sort((a, b) => (byId.get(b).ausb - byId.get(a).ausb) || byId.get(a).total - byId.get(b).total).slice(0, day.per);
         }
@@ -324,6 +354,23 @@
                 cost += PEN.fm;
               }
             });
+          }
+        }
+        // Issue #180 Stufe 3: Wochenabstand (minRestDays, Standard 6) – weich, aber
+        // deutlich teurer als die alte Pausenregel; Verstoß bekommt REST-Badge.
+        // WICHTIG: Verstoß darf passieren, wenn sonst AUSB/Mindestbesetzung leidet –
+        // die Kosten liegen daher UNTER den AUSB-/missing-Strafen.
+        if (settings.minRestDays > 0) {
+          for (let off = 1; off <= settings.minRestDays; off++) {
+            const nb = addDays(day.d, -off); // rückwärts genügt (Vorwärts-Symmetrie über Wochenkosten)
+            const nk = iso(nb);
+            const prevEntry = plan[nk];
+            const prevUsed = (prevEntry && ((prevEntry.team || []).includes(t.id) || (prevEntry.extra || []).includes(t.id))) || get(U.day, t.id + '|' + nk) > 0;
+            if (prevUsed) {
+              if (!viol.includes('rest')) viol.push('rest');
+              cost += PEN.rest;
+              break; // eine Verletzung genügt als Signal
+            }
           }
         }
         const team = [...c.usable], extra = [];
@@ -471,6 +518,16 @@
         if (extra.some(id => !isTrainee(byId.get(id) || {}))) warningDetails.push(RULE_DETAILS.springerAdded);
         let teamCost = t.ids.reduce((a, id) => a + pi(id), 0) / Math.max(1, t.ids.length) * 8;
         teamCost += get(U.cnt, t.id) * 5; // Einsatz-Rotation über alle neu berechneten Tage
+        // Issue #180 Stufe 1: AUSB-Abdeckung priorisieren.
+        //   >= targetAusb: kein Zusatzkostensatz
+        //   < targetAusb : pro fehlender AUSB-Person PEN.ausbBelowTarget (120)
+        //   < minAusb    : kommt gar nicht vor (Domänen-Filter)
+        const targetAusb = settings.targetAusb || 2;
+        const ausbCount = [...team, ...extra].filter(id => byId.get(id) && byId.get(id).ausb).length;
+        if (ausbCount < targetAusb) {
+          teamCost += (targetAusb - ausbCount) * PEN.ausbBelowTarget;
+          if (!viol.includes('ausbTarget')) viol.push('ausbTarget');
+        }
         const prefTrainees = members.filter(mm => isTrainee(mm) && mm.available
           && mm.ausbilderTeamsSpecified && mm.ausbilderTeams.includes(t.id));
         if (prefTrainees.length) teamCost -= Math.max(0, 3 - prefTrainees.reduce((n, mm) => n + get(U.trainee, mm.id), 0)) * 40;

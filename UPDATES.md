@@ -272,3 +272,32 @@ die native Android-App (3.x) und die Web-App (4.x).
 - **#148 Druckansicht**: Druckoptimierte HTML-Ansicht (A4, „Jetzt drucken"-Button)
   mit Status-Farben und Footer.
 - Alle drei als neue Buttons im „Plan teilen"-Dialog.
+
+### v4.9.0 · 2026-12-16 – Stundenplan-Setter & Regelwerk 2.0 (#179/#183/#180)
+
+**Stundenplan-Setter (#179, inkl. Sport-Slots #183)**
+- Neuer Stundenplan-Editor im Mitglieds-Dialog: Raster Wochentag × Stunde (1–7),
+  Klick wechselt den Slot-Status **Anwesend → Frei → Sport → Nach Vereinbarung**
+  (farbcodiert, Legende inklusive).
+- **Sport = nicht alarmierbar (#183)**: Schüler in Sportstunden hören Alarme nicht
+  (Spinde/Halle) – der Solver plant sie in diesem Slot nicht, die Notfall-
+  Ersatzliste überspringt sie, Tages-Detail zeigt ein `STP`-Warn-Badge.
+- Gültigkeit „ab Datum" (Zeiträume für Halbjahre/Klausurphasen), Reset-Button.
+- Persistenz im Backup (`.saniteam`, abwärtskompatibel).
+- Klassen-Parser akzeptiert jetzt auch „10a"-Format (Buchstaben-Klassen).
+
+**Regelwerk 2.0 (#180 – Stufe 1 & 3)**
+- **Stufe 1 – AUSB priorisieren**: Neue Einstellung „AUSB-Ziel pro Dienst"
+  (Standard 2). Weniger als Ziel = pro fehlender AUSB-Person 120 Strafpunkte;
+  `minAusb` (1) bleibt harter Domänen-Filter. Kosten liegen ÜBER allen
+  Wochenabstand-Strafen → der Solver verletzt bei Knappheit zuerst den
+  Wochenabstand, nie die AUSB-Absicherung.
+- **Stufe 3 – Wochenabstand**: Neue Einstellung „Wochenabstand (Tage)"
+  (Standard 6 = Wochenende frei). Verstoß zeigt `Wochenabstand verkürzt`-
+  Warnung mit Erklärung im Result-Dialog.
+- Neue Solver-Penalties: `rest: 45`, `ausbBelowTarget: 120`, `ausbBelowMin: 900`.
+- Beide Regeln im Einstellungs-Tab konfigurierbar (Stepper).
+
+**Verifiziert** (headless Browser): Stundenplan speichern ✓, Sport-Slot blockiert
+Verfügbarkeit ✓, Konflikt-Erkennung ✓, Solver mit Stundenplan-Filter ✓ (9 Dienste,
+0 offen), Solver-Tests 21/21 grün.

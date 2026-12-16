@@ -33,6 +33,10 @@ const DEFAULT_SHIFT_TIME = '09:30 – 09:50';
 const DEFAULT_SETTINGS = { perShift: 2, fair: true, weekday: true, friMon: true, notify: true, me: 0,
   // Issue #83: Mindestabstand zwischen Diensten desselben Teams (0 = aus, sonst Schultage)
   minDaysBetween: 0,
+  // Issue #180: Regelwerk 2.0 – AUSB-Ziel vs. Wochenabstand
+  targetAusb: 2,   // Ziel: 2 AUSB pro Dienst (Verstoß = teuer, aber möglich)
+  minRestDays: 6,  // Wochenabstand in Tagen (6–7 = Wochenende frei), weich brechbar wenn sonst AUSB leidet
+  shiftHour: 3,    // Dienst-Slot (Stunde) für Stundenplan-Abgleich
   // Issue #76: Harte Mindestbesetzung pro Dienst (Standard = perShift, also normale Logik)
   minPerShift: 1,
   // Saniraum (optional, additiv): fehlt das Feld, gilt DEFAULT_LOCATION. Alte Exporte bleiben gültig.
@@ -126,6 +130,7 @@ const fairnessOf = SS.fairness;
 let members = [], blocks = [], plan = {}, einsaetze = [], settings = { ...DEFAULT_SETTINGS };
 let dayModes = {}, inventory = { ...DEFAULT_INVENTORY };
 let holidays = []; // Issue #102: [{ id, title, from, to }] – Ferien-/Feiertagszeiträume
+let timetables = []; // Issue #179/#183: [{ id, memberId, validFrom, validTo, slots: { '<tag>': { '<stunde>': 'frei'|'sport'|'nachVereinbarung' } } }]
 let agAttendance = {};  // { 'YYYY-MM-DD': [memberIds] } – AG-Treffen-Strichliste
 // Krankmeldungen: [{ id, from, to, note }] – kurzfristige Erkrankung einer Person
 // Anders als Sperrtage nicht manuell als Block, sondern über das Morgen-Notfall-Modul erfasst.
@@ -186,7 +191,7 @@ function snapshot(kind = 'all') {
   // Standard-Komplett-Backup (.saniteam)
   return { app: 'SaniAlarm', format: 'saniteam', type: 'all', version: 2, exportedAt: ts, ...meta(),
     members: members.map(({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali, ausbildungsStatus, ausbildungsDatum, kontakt, ausbilderTeams, ausbilderTeamLabels, ausbilderTeamPrefs, ausbilderTeamsSpecified, wishPartners }) => ({ id, first, last, cls, ausb, springer, available, total, year, month, team, quali: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsStatus: quali || ausbildungsStatus || (ausb ? 'ausb' : 'helfer'), ausbildungsDatum: ausbildungsDatum || null, kontakt: kontakt || '', ausbilderTeams: ausbilderTeams || [], ausbilderTeamLabels: ausbilderTeamLabels || [], ausbilderTeamPrefs: ausbilderTeamPrefs || [], ausbilderTeamsSpecified: !!ausbilderTeamsSpecified, wishPartners: wishPartners || [] })),
-    blocks, plan, history: einsaetze, settings, dayModes, inventory, agAttendance, sickLeaves, holidays };
+    blocks, plan, history: einsaetze, settings, dayModes, inventory, agAttendance, sickLeaves, holidays, timetables };
 }
 
 function detectFormat(data) {
@@ -242,6 +247,8 @@ function restore(data, options = {}) {
     }
     // Issue #102: Ferien-/Feiertage (abwärtskompatibel – fehlen sie, bleibt [])
     if (Array.isArray(data.holidays)) holidays = data.holidays;
+    // Issue #179: Stundenpläne
+    if (Array.isArray(data.timetables)) timetables = data.timetables;
   }
 
   if (mode === 'all' || mode === 'log') {
@@ -418,7 +425,7 @@ function solve(y, mo, opts = {}) {
   const contextKeys = Array.isArray(opts.contextKeys)
     ? [...new Set([...opts.contextKeys, ...sameWeekContextKeys(from, to)])]
     : sameWeekContextKeys(from, to);
-  const r = SS.solveMonth({ year: y, month: mo, members, blocks, plan, settings: opts.settingsOverride ? { ...settings, ...opts.settingsOverride } : settings, today: TODAY, dayModes, sickLeaves,
+  const r = SS.solveMonth({ year: y, month: mo, members, blocks, plan, settings: opts.settingsOverride ? { ...settings, ...opts.settingsOverride } : settings, today: TODAY, dayModes, sickLeaves, timetables,
     locked: lockedEntries, ...opts, from, to, contextKeys });
   Object.entries(r.plan).forEach(([k, entry]) => {
     if (repairSet && !repairSet.has(k)) return; // Reparatur: nur Ziel-Tage schreiben
@@ -515,6 +522,35 @@ function holidayOn(d) {
   const k = iso(d);
   return (typeof holidays !== 'undefined') && holidays.find(h => h.from <= k && k <= (h.to || h.from)) || null;
 }
+
+/* ---------- Issue #179/#183: Stundenpläne (stundengenaue Verfügbarkeit) ---------- */
+// Wirksamster Stundenplan einer Person an einem Datum (validFrom/validTo);
+// fehlend = Person ist anwesend (Standard).
+function timetableFor(id, d) {
+  const k = iso(d);
+  const all = (timetables || []).filter(t => t.memberId === id && (t.validFrom || '0000-01-01') <= k && k <= (t.validTo || '9999-12-31'));
+  return all.sort((a, b) => (b.validFrom || '') < (a.validFrom || '') ? -1 : 1)[0] || null;
+}
+// Slot-Status an Tag/Stunde: undefined/'anwesend' = anwesend, sonst 'frei'|'sport'|'nachVereinbarung'
+function timetableSlot(id, d, hour) {
+  const t = timetableFor(id, d); if (!t || !t.slots) return null;
+  const day = t.slots[String(d.getDay())] || {};
+  return day[String(hour)] || null;
+}
+// Ist die Person im Dienstzeitraum (1. große Pause = settings.shiftSlot) verfügbar?
+// Der Dienst liegt standardmäßig in Stunde settings.shiftHour (Standard 3 = nach der 2. Stunde).
+function personAvailableInSlot(id, d, hour = (settings.shiftHour || 3)) {
+  const x = m(id); if (!x) return false;
+  if (!isDeployable(x)) return false;                 // pausiert/ausgetreten/abwesend
+  const slot = timetableSlot(id, d, hour);
+  return slot !== 'frei' && slot !== 'sport';         // sport = nicht alarmierbar (#183)
+}
+// Alle Sport-/Frei-Slots einer Person an einem Tag (für Warnungen)
+function timetableConflicts(id, d) {
+  const t = timetableFor(id, d); if (!t) return [];
+  const day = t.slots?.[String(d.getDay())] || {};
+  return Object.entries(day).filter(([, v]) => v === 'frei' || v === 'sport').map(([h, v]) => ({ hour: +h, kind: v }));
+}
 function setDayMode(d, modeKey) {
   const k = iso(d);
   if (!modeKey || modeKey === 'normal') {
@@ -542,7 +578,7 @@ function morningEmergencyCheck(d = TODAY) {
   const isEmergency = absentOrSick.length > 0 || !hasAusb || activeMembers.length < neededPer;
 
   const bm = blockedMap(d);
-  const standbys = members.filter(x => x.available && !bm.has(x.id) && !isSickOn(x.id, d) && !activeMembers.includes(x.id))
+  const standbys = members.filter(x => x.available && !bm.has(x.id) && !isSickOn(x.id, d) && !activeMembers.includes(x.id) && personAvailableInSlot(x.id, d))
     .sort((a, b) => (b.ausb - a.ausb) || (b.springer - a.springer) || (a.total - b.total));
 
   return {
