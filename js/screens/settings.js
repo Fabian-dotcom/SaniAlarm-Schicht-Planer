@@ -123,6 +123,17 @@ function renderSettings() {
     <div class="set-row"><span>AG-Treffen ist am<small>Für die Anwesenheits-Checkliste auf dem Dashboard</small></span><div class="select"><label class="sr-only" for="agDaySel">AG-Tag</label><select id="agDaySel">${[['','kein fester Tag'],['1','Montag'],['2','Dienstag'],['3','Mittwoch'],['4','Donnerstag'],['5','Freitag']].map(([v, l]) => `<option value="${v}" ${String(settings.agWeekday ?? 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><i data-lucide="chevron-down"></i></div></div>
     <div class="algo"><b>So plant der Algorithmus:</b> Backtracking mit Branch-and-Bound. Pro Tag werden alle gültigen Teams (+Springer) geprüft; Sperrtage, Verfügbarkeit und AUSB-Pflicht schließen Optionen hart aus. Max. 1 Dienst pro Woche, kein doppelter Wochentag und kein Fr→Mo-Dienst sind weiche Regeln: Ist der Plan zu eng, werden sie mit Strafkosten gelockert und der Tag erhält ein <b>REG</b>-, <b>SPR</b>- oder <b>x/y</b>-Badge. Kann ein Tag gar nicht besetzt werden, erscheint er als Konflikt.</div>
     <div class="algo" style="margin-top:10px"><b>Ausbildungs-Rollen:</b> Ausgebildete ohne Team springen als <b>AUSB-Springer</b> zwischen Teams. Auszubildende (<b>Trainees</b>) werden mit niedrigen Kosten bevorzugt an erfahrene Teams mitgesetzt (Mentoring) – bis zu max. ${settings.maxShift || 4} Personen pro Schicht. Manuell nachgetragene zukünftige Schichten (Schicht nachtragen) bleiben beim Neu-Generieren erhalten.</div>
+    <div class="algo" id="privCard" style="margin-top:10px">
+      <div><b>Datenschutz &amp; Verschlüsselung (#181)</b> <small class="muted-s">Phase 1: IndexedDB-Spiegelung · Phase 2: AES-256-GCM</small></div>
+      <div class="set-row"><span>Speicher-Backend<small id="storeInfo">Ermittele …</small></span><span class="status-pill ok" id="storePill">Store</span></div>
+      <div class="set-row"><span>Verschlüsselung sensible Daten<small>Kontakte, Krankmeldungen, Stundenpläne (AES-256-GCM)</small></span><b id="storeEnc">aus</b></div>
+      <div class="form-row" style="margin-top:8px;gap:8px">
+        <label class="sr-only" for="encPass">Passphrase</label>
+        <input class="inp" type="password" id="encPass" placeholder="Passphrase für Verschlüsselung" autocomplete="new-password" style="max-width:220px">
+        <button class="btn ghost small" id="encUnlock"><i data-lucide="lock-open"></i>Aktivieren</button>
+      </div>
+      <p class="muted-s" style="margin-top:6px">Nach der Aktivierung werden sensible Daten verschlüsselt gespeichert. Ohne Passphrase sind sie nicht lesbar – vergiss sie nicht! (Passkey/Biometrie folgt in einer späteren Phase.)</p>
+    </div>
     <div class="algo" style="margin-top:10px"><b>Schulstruktur:</b> Zeiten der Schulstunden anpassen (gilt für Zeitraster & Stundenplan).</div>
     <div class="algo" id="schoolTimesEditor" style="margin-top:6px">
       <div><b>Normaler Schultag</b></div>
@@ -247,6 +258,27 @@ function renderSettings() {
     save(); renderSettings(); toast('Standardzeiten wiederhergestellt');
   };
   $('#meSel').onchange = e => { settings.me = e.target.value === '' ? null : +e.target.value; save(); renderHeader(); renderNext(); icons(); };
+  // Issue #181: Store-Backend-Anzeige + Entsperrung der Verschlüsselung
+  if (window.SaniStore) {
+    window.SaniStore.backend().then(b => {
+      const info = $('#storeInfo'); if (info) info.textContent = `${b.indexedDB ? 'IndexedDB' : 'localStorage-Fallback'} · ${b.sensitiveKinds.length} sensible Bereiche`;
+      const pill = $('#storeEnc'); if (pill) pill.textContent = b.encrypted ? 'aktiv' : 'aus';
+    });
+    const unlockBtn = $('#encUnlock');
+    if (unlockBtn) unlockBtn.onclick = async () => {
+      const pass = $('#encPass')?.value;
+      if (!pass || pass.length < 8) { toast('Passphrase: mindestens 8 Zeichen', true); return; }
+      const res = await window.SaniStore.unlock(pass);
+      if (res.ok) {
+        const pill = $('#storeEnc'); if (pill) pill.textContent = 'aktiv';
+        $('#encPass').value = '';
+        toast('Verschlüsselung aktiviert – sensible Daten werden ab jetzt verschlüsselt');
+        save(); // sofort spiegeln (verschlüsselt)
+      } else {
+        toast(res.reason === 'wrong-passphrase' ? 'Falsche Passphrase' : 'WebCrypto nicht verfügbar', true);
+      }
+    };
+  }
   icons();
 }
 

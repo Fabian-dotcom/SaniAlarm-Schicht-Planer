@@ -319,3 +319,18 @@ Verfügbarkeit ✓, Konflikt-Erkennung ✓, Solver mit Stundenplan-Filter ✓ (9
   AUSB-Zahl sonst unter dem Ziel läge, wächst die Schicht bis maxShift um weitere
   AUSB-Personen (Strafkosten 500 = teurer als Wochenabstand, billiger als AUSB-Verstoß).
 - Verifiziert: Wochenraster 7 Zeilen/42 Chips, Klassen-Sync auf 3 Personen, alle Tests grün.
+
+### v4.9.2 · 2026-12-16 – Storage 2.0: DB-Layer & Verschlüsselung (#181 Phase 1+2)
+
+- **Phase 1 – DB-Layer**: Neues Modul `js/store.js` mit Store-API (get/put/backend)
+  und IndexedDB-Backend; localStorage bleibt bis zur vollständigen Migration die
+  verlässliche Quelle, `save()` spiegelt Plan & Personen zusätzlich in den Store.
+  Fallback-Modus für Umgebungen ohne IndexedDB (z. B. `file://`).
+- **Phase 2 – Verschlüsselung**: AES-256-GCM über WebCrypto für sensible Kinds
+  (members, sickLeaves, einsaetze, timetables, agAttendance). Schlüsselableitung
+  PBKDF2 (310.000 Iterationen, SHA-256), Entsperrung per Passphrase in der neuen
+  **Datenschutz-Karte** der Einstellungen. Verschlüsselte Records tragen
+  `"enc":true` + IV – auf der Platte steht kein Klartext (Unit-Test belegt das).
+- **Tests**: 3 neue Store-Tests (Fallback-Round-trip, Cipher-Text-on-Disk,
+  falsche-Passphrase-Erkennung) – 3/3 grün.
+- **Phase 3 (Passkey/Biometrie über WebAuthn-PRF)** folgt in einem eigenen Release.

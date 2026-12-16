@@ -1,7 +1,7 @@
 {
   "app": "SaniAlarm",
   "name": "SaniAlarm Schichtplaner",
-  "version": "4.9.1",
+  "version": "4.9.2",
   "build": "2026.12.16",
   "schemaVersion": 2,
   "channel": "desktop-webapp",
@@ -125,6 +125,12 @@
       "version": "4.9.1",
       "epoch": "web-app",
       "note": "Klassen-Stundenplan (#184): Sport/Frei fuer ganze Klasse; Wochenabstand Fr-Ueber-Wochenende-OK (#180); Wochenansicht mit Stundenraster (#185); Doppelbelegung Opt-in (#180 Stufe 2)",
+      "since": "2026-12"
+    },
+    {
+      "version": "4.9.2",
+      "epoch": "web-app",
+      "note": "Storage 2.0 Phase 1+2 (#181): js/store.js mit IndexedDB-Spiegelung + AES-256-GCM-Verschluesselung sensibler Daten (Passphrase/PBKDF2), Datenschutz-Karte in Einstellungen, 3 Store-Tests",
       "since": "2026-12"
     }
   ]

@@ -286,6 +286,12 @@ function save() {
     localStorage.setItem(DB_KEY, payload);
     LEGACY_DB_KEYS.forEach(key => localStorage.removeItem(key));
     lastSaved = new Date();
+    // Issue #181 Phase 1: Store-Spiegelung (IndexedDB), Fire-and-Forget – localStorage
+    // bleibt bis zur vollständigen Migration die verlässliche Quelle.
+    if (window.SaniStore) {
+      window.SaniStore.put('plan', plan).catch(() => {});
+      window.SaniStore.put('members', members).catch(() => {});
+    }
     return true;
   } catch (e) {
     console.error('SaniAlarm konnte nicht lokal speichern:', e);
